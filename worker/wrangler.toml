@@ -16,7 +16,7 @@ crons = ["0 3 * * *"]
 
 [vars]
 # Direcciones desde las que se permite usar el servidor (GitHub Pages), separadas por comas.
-ORIGENES = "https://USUARIO.github.io"
+ORIGENES = "https://fmed-ab.github.io"
 # Días que se conservan las conversaciones del alumnado antes de borrarse solas.
 DIAS_CONSERVACION = "90"
 
