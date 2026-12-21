@@ -8,7 +8,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "ecoe-ia"
-database_id = "PEGAR_AQUI_EL_ID_DE_D1"
+database_id = "b856c217-84f8-4d8e-be07-73ac6340c162"
 
 # Limpieza diaria (03:00 UTC): borra las conversaciones caducadas y los contadores viejos.
 [triggers]
