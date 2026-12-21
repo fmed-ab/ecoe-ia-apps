@@ -1,0 +1,13 @@
+{
+  "name": "ecoe-ia-servidor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor intermedio ECOE-IA (Cloudflare Worker)",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}

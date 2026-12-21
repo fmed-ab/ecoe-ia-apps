@@ -1,0 +1,48 @@
+name = "ecoe-ia"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Base de datos (prácticas, códigos, contadores y conversaciones).
+# Créela con:  npx wrangler d1 create ecoe-ia
+# y pegue aquí el database_id que devuelve. Las tablas se crean solas.
+[[d1_databases]]
+binding = "DB"
+database_name = "ecoe-ia"
+database_id = "PEGAR_AQUI_EL_ID_DE_D1"
+
+# Limpieza diaria (03:00 UTC): borra las conversaciones caducadas y los contadores viejos.
+[triggers]
+crons = ["0 3 * * *"]
+
+[vars]
+# Direcciones desde las que se permite usar el servidor (GitHub Pages), separadas por comas.
+ORIGENES = "https://USUARIO.github.io"
+# Días que se conservan las conversaciones del alumnado antes de borrarse solas.
+DIAS_CONSERVACION = "90"
+
+# ---------- OpenAI (se activa si existe el secreto OPENAI_API_KEY) ----------
+# Para la residencia de datos en la UE (si OpenAI la habilita a la cuenta), use "https://eu.api.openai.com/v1" con la clave de un proyecto UE.
+OPENAI_BASE = "https://api.openai.com/v1"
+# Modelos permitidos. El primero de cada lista es el predeterminado.
+# Compruebe los nombres en platform.openai.com > Limits antes de desplegar.
+MODELOS_TEXTO = "gpt-5.4-mini,gpt-5.5,gpt-6.3-astra-healthcare"
+MODELOS_VOZ = "gpt-realtime-2.1-mini,gpt-realtime-2.1"
+VOCES = "marin,cedar,coral,ash,sage,verse"
+MODELO_TRANSCRIPCION = "gpt-transcribe"
+
+# ---------- Gemini (se activa si existe el secreto GEMINI_API_KEY) ----------
+# Compruebe los nombres en ai.google.dev/gemini-api/docs/models antes de desplegar.
+MODELOS_TEXTO_GEMINI = "gemini-3.8-flash,gemini-4-argon"
+MODELOS_VOZ_GEMINI = "gemini-3.8-live,gemini-4-live"
+VOCES_GEMINI = "Kore,Charon,Aoede,Puck,Leda,Orus,Zephyr,Fenrir"
+
+# Topes de seguridad del servidor (además del tope de gasto de cada proveedor).
+MAX_SESIONES_VOZ_DIA_TOTAL = "300"
+MAX_TURNOS_TEXTO_DIA_TOTAL = "6000"
+MAX_GENERACIONES_DIA = "60"
+
+# Secretos (no se escriben aquí). Créelos con:
+#   npx wrangler secret put OPENAI_API_KEY    (clave del proyecto «ECOE-practica» de OpenAI; opcional si solo usa Gemini)
+#   npx wrangler secret put GEMINI_API_KEY    (clave de la API de Gemini con facturación; opcional si solo usa OpenAI)
+#   npx wrangler secret put CLAVE_PROFESORADO (contraseña común del profesorado)
+#   npx wrangler secret put FIRMA_TOKENS      (texto aleatorio largo)

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Práctica ECOE · App del alumnado</title>
+<script src="../config.js"></script>
+<style>
+:root{--az:#1f3864;--bd:#d8dee9;--fd:#f4f6fa}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:var(--fd);color:#1d2433}
+header{background:var(--az);color:#fff;padding:16px 20px}header h1{margin:0;font-size:1.25rem}header p{margin:4px 0 0;font-size:.9rem;opacity:.9}
+main{max-width:820px;margin:20px auto;padding:0 14px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:18px;margin-bottom:14px}
+h2{font-size:1.05rem;margin:0 0 10px;color:var(--az)}
+input[type=text]{font-size:1.1rem;padding:10px;border:1px solid var(--bd);border-radius:8px;width:100%}
+button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--az);background:var(--az);color:#fff;cursor:pointer}
+button.s{background:#fff;color:var(--az)}button:disabled{opacity:.45;cursor:default}button.rojo{background:#b42318;border-color:#b42318}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.estado{font-size:.9rem;margin-top:8px;min-height:1.2em}.mal{color:#b42318}.ok{color:#1a7f37}
+pre{white-space:pre-wrap;font-family:inherit;background:var(--fd);border-radius:8px;padding:12px;margin:0;font-size:.95rem}
+.aviso{font-size:.88rem;background:#fff8e6;border:1px solid #f0d58c;border-radius:8px;padding:10px;margin-top:10px}
+.info{font-size:.85rem;background:#eef4ff;border:1px solid #c9d8f5;border-radius:8px;padding:8px 10px;margin-top:10px}
+#chat{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;padding:4px}
+.m{max-width:82%;padding:9px 12px;border-radius:12px;line-height:1.4;white-space:pre-wrap}
+.al{align-self:flex-end;background:#dbe7ff}.pa{align-self:flex-start;background:#eef0f3}.si{align-self:center;font-size:.85rem;color:#556;background:none}
+.m small{display:block;font-size:.72rem;color:#667;margin-bottom:2px}
+#entrada{display:flex;gap:8px;margin-top:10px}#entrada input{flex:1}
+.voz{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.punto{width:14px;height:14px;border-radius:50%;background:#bbb}.punto.on{background:#1a7f37;animation:p 1.2s infinite}@keyframes p{50%{opacity:.35}}
+.ayuda{font-size:.85rem;color:#556}
+.oculto{display:none}
+</style></head>
+<body>
+<header><h1>Práctica ECOE · Paciente simulado</h1><p>Facultad de Medicina de Albacete (UCLM) · Práctica formativa, no cuenta para la nota</p></header>
+<main>
+<div class="card" id="c-codigo">
+  <h2>Entrar en la práctica</h2>
+  <input type="text" id="codigo" placeholder="Código que te ha dado tu profesor" autocomplete="off" style="text-transform:uppercase">
+  <div class="aviso"><b>Antes de empezar.</b>
+    <ul style="margin:6px 0 0;padding-left:18px">
+      <li>Esta práctica usa una IA externa (OpenAI o Google Gemini, según la práctica) con la cuenta del profesorado. Lo que escribes y, en el modo hablado, tu voz se envían a ese proveedor para generar las respuestas del paciente.</li>
+      <li>Si tu profesor lo ha activado, <b>el profesorado de la práctica podrá leer la transcripción de tu entrevista</b> (el texto, no el audio). Se guarda solo con tu código, sin tu nombre salvo que tú lo escribas, y se borra sola pasados unos meses (te lo indicamos al entrar).</li>
+      <li>No digas tu nombre ni ningún dato personal durante la entrevista.</li>
+    </ul>
+    <label style="display:block;margin-top:6px"><input type="checkbox" id="acepto"> Lo he leído y quiero continuar.</label></div>
+  <div class="btns"><button id="b-entrar">Entrar</button></div>
+  <div class="estado" id="e-codigo"></div>
+</div>
+
+<div id="practica" class="oculto">
+  <div class="card">
+    <h2 id="titulo"></h2>
+    <pre id="situacion"></pre>
+    <div class="info" id="info-datos"></div>
+    <div id="c-nombre" class="oculto" style="margin-top:10px">
+      <label class="ayuda" for="nombre">Tu nombre (opcional: escríbelo solo si quieres que tu profesor sepa que la entrevista es tuya)</label>
+      <input type="text" id="nombre" maxlength="80" autocomplete="off" placeholder="Opcional">
+    </div>
+  </div>
+  <div class="card">
+    <h2>Entrevista</h2>
+    <div class="btns" id="modos"></div>
+    <div id="panel-voz" class="oculto" style="margin-top:12px">
+      <div class="voz"><span class="punto" id="punto"></span><span id="e-voz">Pulsa «Empezar a hablar» y saluda al paciente.</span><b id="reloj"></b></div>
+      <div class="btns"><button id="b-voz">Empezar a hablar</button><button class="s" id="b-mute" disabled>Silenciar micrófono</button><button class="rojo" id="b-colgar" disabled>Terminar</button></div>
+    </div>
+    <p class="ayuda">Órdenes: di o escribe <b>«exploro …»</b> (p. ej. «exploro el abdomen») para conocer la exploración, <b>«solicito …»</b> (p. ej. «solicito un electro») para ver una prueba y <b>«fin»</b> para terminar.</p>
+    <div id="chat"></div>
+    <div id="entrada" class="oculto"><input type="text" id="msg" placeholder="Escribe tu pregunta al paciente…"><button id="b-enviar">Enviar</button></div>
+    <div class="estado" id="e-chat"></div>
+    <div class="btns"><button class="s oculto" id="b-retro">Terminar y pedir comentarios</button><button class="s" id="b-descargar">Descargar la entrevista</button></div>
+    <div id="retro" class="oculto" style="margin-top:12px"><h2>Comentarios orientativos (no es una nota)</h2><pre id="retro-txt"></pre></div>
+  </div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const API=(window.ECOE_API||"").replace(/\/$/,"");
+let CODIGO="",INFO=null,HIST=[],MODO="texto",fin=0,tic=null;
+// OpenAI (WebRTC)
+let pc=null,dc=null;
+// Gemini Live (WebSocket)
+let ws=null,ctxIn=null,ctxOut=null,nodo=null,fuentes=[],nextT=0,gListo=false,bufAl="",bufPa="";
+let micro=null;
+// Conversación guardada para el profesorado
+const CONV_ID=Array.from(crypto.getRandomValues(new Uint8Array(20)),b=>"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"[b%56]).join("");
+const MODOS_USADOS=new Set();let tGuardar=null;
+const NOMBRES={openai:"OpenAI",gemini:"Google Gemini"};
+
+async function api(ruta,body){
+  const r=await fetch(API+ruta,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({error:"Respuesta no válida del servidor"}));
+  if(!r.ok)throw new Error(d.error||("Error "+r.status));return d;
+}
+function estado(id,t,cl){$(id).className="estado "+(cl||"");$(id).textContent=t}
+function burbuja(rol,texto){
+  if(!texto||!texto.trim())return;
+  HIST.push({rol,texto:texto.trim(),t:Date.now()});
+  const d=document.createElement("div");d.className="m "+(rol==="alumno"?"al":rol==="paciente"?"pa":"si");
+  if(rol!=="sistema"){const s=document.createElement("small");s.textContent=rol==="alumno"?"Tú":"Paciente";d.appendChild(s)}
+  d.appendChild(document.createTextNode(texto.trim()));$("chat").appendChild(d);$("chat").scrollTop=1e9;
+  if(rol==="paciente")programarGuardado();
+}
+function transcripcion(){return HIST.filter(x=>x.rol!=="sistema").map(x=>(x.rol==="alumno"?"ESTUDIANTE: ":"PACIENTE: ")+x.texto).join("\n")}
+
+// ---------- guardado para el profesorado ----------
+function datosGuardado(){return {codigo:CODIGO,id:CONV_ID,nombre:$("nombre").value.trim(),modos:[...MODOS_USADOS],turnos:HIST,retro:$("retro-txt").textContent||""}}
+function programarGuardado(){if(!INFO||!INFO.guardar)return;clearTimeout(tGuardar);tGuardar=setTimeout(guardarYa,1500)}
+async function guardarYa(){
+  clearTimeout(tGuardar);tGuardar=null;
+  if(!INFO||!INFO.guardar||!HIST.some(x=>x.rol!=="sistema"))return;
+  try{await api("/api/alumno/guardar",datosGuardado())}catch(e){console.warn("No se pudo guardar la conversación:",e.message)}
+}
+window.addEventListener("pagehide",()=>{
+  if(!INFO||!INFO.guardar||!HIST.some(x=>x.rol!=="sistema"))return;
+  try{navigator.sendBeacon(API+"/api/alumno/guardar",new Blob([JSON.stringify(datosGuardado())],{type:"text/plain"}))}catch(e){}
+});
+$("nombre").addEventListener("change",programarGuardado);
+
+$("codigo").addEventListener("keydown",e=>{if(e.key==="Enter")$("b-entrar").click()});
+$("b-entrar").onclick=async()=>{
+  if(!$("acepto").checked){estado("e-codigo","Marca la casilla para continuar.","mal");return}
+  CODIGO=$("codigo").value.trim().toUpperCase();
+  try{
+    INFO=await api("/api/alumno/entrar",{codigo:CODIGO});
+    $("c-codigo").classList.add("oculto");$("practica").classList.remove("oculto");
+    $("titulo").textContent=INFO.titulo+(INFO.curso?" · "+INFO.curso:"");
+    $("situacion").textContent=(INFO.situacion||"").replace(/^.*SECCI[ÓO]N\s+A.*$/im,"").trim()||"Entrevista al paciente.";
+    $("info-datos").textContent="IA de esta práctica: "+(NOMBRES[INFO.proveedor]||INFO.proveedor)+". "+(INFO.guardar
+      ?"La transcripción de tu entrevista se guarda para que la lea el profesorado y se borra sola a los "+INFO.dias_conservacion+" días. No se guarda el audio."
+      :"Tu entrevista no se guarda en el servidor: si quieres conservarla, descárgala al terminar.");
+    $("c-nombre").classList.toggle("oculto",!INFO.guardar);
+    if(INFO.modos.includes("voz")){const b=document.createElement("button");b.textContent="Hablar";b.onclick=()=>modo("voz");$("modos").appendChild(b)}
+    if(INFO.modos.includes("texto")){const b=document.createElement("button");b.className="s";b.textContent="Escribir";b.onclick=()=>modo("texto");$("modos").appendChild(b)}
+    if(INFO.retro)$("b-retro").classList.remove("oculto");
+    modo(INFO.modos.includes("voz")?"voz":"texto");
+  }catch(e){estado("e-codigo",e.message,"mal")}
+};
+function enLlamada(){return (dc&&dc.readyState==="open")||(ws&&ws.readyState===1&&gListo)}
+function modo(m){
+  [...$("modos").children].forEach(b=>b.className=(b.textContent==="Hablar")===(m==="voz")?"":"s");
+  $("panel-voz").classList.toggle("oculto",m!=="voz");
+  $("entrada").classList.toggle("oculto",m!=="texto"&&!(m==="voz"&&enLlamada()));
+  MODO=m;
+}
+// ---------- escrito ----------
+$("msg").addEventListener("keydown",e=>{if(e.key==="Enter")$("b-enviar").click()});
+$("b-enviar").onclick=async()=>{
+  const t=$("msg").value.trim();if(!t)return;$("msg").value="";
+  if(dc&&dc.readyState==="open"){ // durante la voz de OpenAI, también se puede escribir
+    burbuja("alumno",t);
+    dc.send(JSON.stringify({type:"conversation.item.create",item:{type:"message",role:"user",content:[{type:"input_text",text:t}]}}));
+    dc.send(JSON.stringify({type:"response.create"}));return;
+  }
+  if(ws&&ws.readyState===1&&gListo){ // durante la voz de Gemini, también se puede escribir
+    vaciarAlumno();burbuja("alumno",t);ws.send(JSON.stringify({realtimeInput:{text:t}}));return;
+  }
+  MODOS_USADOS.add("texto");
+  burbuja("alumno",t);$("b-enviar").disabled=true;estado("e-chat","El paciente está respondiendo…");
+  try{const d=await api("/api/alumno/turno",{codigo:CODIGO,historial:HIST.filter(x=>x.rol!=="sistema")});burbuja("paciente",d.texto);estado("e-chat","")}
+  catch(e){estado("e-chat",e.message,"mal")}
+  finally{$("b-enviar").disabled=false;$("msg").focus()}
+};
+// ---------- hablado ----------
+$("b-voz").onclick=async()=>{
+  $("b-voz").disabled=true;$("e-voz").textContent="Conectando…";estado("e-chat","");
+  try{
+    MODOS_USADOS.add("voz");
+    if(INFO.proveedor==="gemini")await vozGemini();else await vozOpenAI();
+    $("b-mute").disabled=false;$("b-colgar").disabled=false;
+  }catch(e){colgar(true);$("e-voz").textContent="";estado("e-chat",e.name==="NotAllowedError"?"Necesitas permitir el uso del micrófono.":e.message,"mal");$("b-voz").disabled=false}
+};
+function empezarReloj(min){fin=Date.now()+min*60000;tic=setInterval(reloj,1000);reloj();burbuja("sistema","Conversación hablada iniciada (máximo "+min+" min).")}
+function reloj(){const s=Math.max(0,Math.round((fin-Date.now())/1000));$("reloj").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");if(s<=0){colgar();burbuja("sistema","Se ha agotado el tiempo de la conversación.")}}
+
+// OpenAI Realtime por WebRTC
+async function vozOpenAI(){
+  pc=new RTCPeerConnection();
+  const audio=document.createElement("audio");audio.autoplay=true;document.body.appendChild(audio);
+  pc.ontrack=e=>audio.srcObject=e.streams[0];
+  micro=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+  pc.addTrack(micro.getTracks()[0],micro);
+  dc=pc.createDataChannel("oai-events");
+  dc.onmessage=e=>{const ev=JSON.parse(e.data);
+    if(ev.type==="conversation.item.input_audio_transcription.completed")burbuja("alumno",ev.transcript);
+    else if(ev.type==="response.output_audio_transcript.done")burbuja("paciente",ev.transcript);
+    else if(ev.type==="input_audio_buffer.speech_started")$("e-voz").textContent="Te escucho…";
+    else if(ev.type==="response.created")$("e-voz").textContent="El paciente responde…";
+    else if(ev.type==="response.done")$("e-voz").textContent="Habla cuando quieras.";
+    else if(ev.type==="error")estado("e-chat","Error de la conversación: "+(ev.error&&ev.error.message||""),"mal");
+  };
+  dc.onopen=()=>{$("e-voz").textContent="Conectado. Saluda al paciente.";$("punto").classList.add("on");$("entrada").classList.remove("oculto")};
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+  const d=await api("/api/alumno/voz",{codigo:CODIGO,sdp:offer.sdp});
+  await pc.setRemoteDescription({type:"answer",sdp:d.sdp});
+  empezarReloj(d.min_sesion);
+}
+
+// Gemini Live por WebSocket (audio PCM de 16 kHz hacia Gemini y de 24 kHz de vuelta)
+const WORKLET=`class P extends AudioWorkletProcessor{
+  constructor(o){super();this.r=o.processorOptions.rate/16000;this.pos=0;this.sum=0;this.cnt=0;this.buf=new Int16Array(1600);this.n=0}
+  process(inp){const ch=inp[0]&&inp[0][0];if(!ch)return true;
+    for(let i=0;i<ch.length;i++){this.sum+=ch[i];this.cnt++;this.pos++;
+      if(this.pos>=this.r){this.pos-=this.r;const v=Math.max(-1,Math.min(1,this.sum/this.cnt));this.buf[this.n++]=v<0?v*0x8000:v*0x7fff;this.sum=0;this.cnt=0;
+        if(this.n===this.buf.length){const c=this.buf.slice();this.port.postMessage(c.buffer,[c.buffer]);this.n=0}}}
+    return true}}
+registerProcessor("pcm16k",P);`;
+function aB64(buf){const b=new Uint8Array(buf);let s="";for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)}
+function reproducir(b64,mime){
+  const rate=+((/rate=(\d+)/.exec(mime||"")||[0,24000])[1]);
+  const bin=atob(b64),n=bin.length>>1,f=new Float32Array(n);
+  for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=0x8000)v-=0x10000;f[i]=v/32768}
+  const buf=ctxOut.createBuffer(1,n,rate);buf.copyToChannel(f,0);
+  const s=ctxOut.createBufferSource();s.buffer=buf;s.connect(ctxOut.destination);
+  const t=Math.max(ctxOut.currentTime+0.04,nextT);s.start(t);nextT=t+buf.duration;
+  fuentes.push(s);s.onended=()=>{fuentes=fuentes.filter(x=>x!==s)};
+}
+function callarPaciente(){fuentes.forEach(s=>{try{s.stop()}catch(e){}});fuentes=[];nextT=0}
+function vaciarAlumno(){if(bufAl.trim())burbuja("alumno",bufAl);bufAl=""}
+function vaciarPaciente(){if(bufPa.trim())burbuja("paciente",bufPa);bufPa=""}
+async function vozGemini(){
+  const d=await api("/api/alumno/voz",{codigo:CODIGO});
+  micro=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
+  ctxOut=new AudioContext();ctxIn=new AudioContext();
+  await ctxIn.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET],{type:"text/javascript"})));
+  nodo=new AudioWorkletNode(ctxIn,"pcm16k",{processorOptions:{rate:ctxIn.sampleRate}});
+  const silencio=ctxIn.createGain();silencio.gain.value=0;
+  ctxIn.createMediaStreamSource(micro).connect(nodo);nodo.connect(silencio);silencio.connect(ctxIn.destination);
+  nodo.port.onmessage=e=>{const t=micro&&micro.getTracks()[0];if(ws&&ws.readyState===1&&gListo&&t&&t.enabled)ws.send(JSON.stringify({realtimeInput:{audio:{data:aB64(e.data),mimeType:"audio/pcm;rate=16000"}}}))};
+  gListo=false;bufAl="";bufPa="";
+  await new Promise((ok,ko)=>{
+    ws=new WebSocket(d.ws+"?access_token="+d.token);
+    const espera=setTimeout(()=>ko(new Error("Gemini no ha respondido a tiempo.")),15000);
+    ws.onopen=()=>ws.send(JSON.stringify({setup:{model:d.modelo}}));
+    ws.onerror=()=>{};
+    ws.onclose=e=>{clearTimeout(espera);
+      if(!gListo){ko(new Error("No se pudo abrir la conversación con Gemini"+(e.reason?": "+e.reason:"")+"."));return}
+      if(ws){const r=e.reason;colgar();burbuja("sistema","Conversación hablada terminada"+(e.code!==1000&&r?" ("+r+")":"")+".")}};
+    ws.onmessage=async e=>{
+      let m;try{m=JSON.parse(typeof e.data==="string"?e.data:await e.data.text())}catch(x){return}
+      if(m.setupComplete&&!gListo){gListo=true;clearTimeout(espera);ctxOut.resume();
+        $("e-voz").textContent="Conectado. Saluda al paciente.";$("punto").classList.add("on");$("entrada").classList.remove("oculto");empezarReloj(d.min_sesion);ok()}
+      const sc=m.serverContent;
+      if(sc){
+        if(sc.interrupted){callarPaciente();vaciarPaciente();$("e-voz").textContent="Te escucho…"}
+        if(sc.inputTranscription&&sc.inputTranscription.text){bufAl+=sc.inputTranscription.text;$("e-voz").textContent="Te escucho…"}
+        if(sc.outputTranscription&&sc.outputTranscription.text){vaciarAlumno();bufPa+=sc.outputTranscription.text}
+        const partes=(sc.modelTurn&&sc.modelTurn.parts)||[];
+        for(const p of partes){if(p.inlineData&&p.inlineData.data&&/^audio\//.test(p.inlineData.mimeType||"audio/pcm")){vaciarAlumno();$("e-voz").textContent="El paciente responde…";reproducir(p.inlineData.data,p.inlineData.mimeType)}}
+        if(sc.turnComplete){vaciarAlumno();vaciarPaciente();$("e-voz").textContent="Habla cuando quieras."}
+      }
+      if(m.goAway)burbuja("sistema","La conversación se cerrará en breve.");
+    };
+  });
+}
+function colgar(silencioso){
+  clearInterval(tic);tic=null;$("reloj").textContent="";$("punto").classList.remove("on");
+  if(ws){vaciarAlumno();vaciarPaciente()}
+  const w=ws;ws=null;gListo=false;
+  try{w&&w.close(1000)}catch(e){}
+  try{dc&&dc.close()}catch(e){}try{pc&&pc.close()}catch(e){}try{micro&&micro.getTracks().forEach(t=>t.stop())}catch(e){}
+  try{nodo&&nodo.disconnect()}catch(e){}try{ctxIn&&ctxIn.close()}catch(e){}callarPaciente();try{ctxOut&&ctxOut.close()}catch(e){}
+  dc=null;pc=null;micro=null;nodo=null;ctxIn=null;ctxOut=null;
+  $("b-voz").disabled=false;$("b-mute").disabled=true;$("b-colgar").disabled=true;$("b-mute").textContent="Silenciar micrófono";
+  if(MODO==="voz")$("entrada").classList.add("oculto");if(!silencioso)$("e-voz").textContent="Conversación terminada.";
+  guardarYa();
+}
+$("b-colgar").onclick=()=>{colgar();burbuja("sistema","Conversación hablada terminada.");guardarYa()};
+$("b-mute").onclick=()=>{const t=micro&&micro.getTracks()[0];if(!t)return;t.enabled=!t.enabled;$("b-mute").textContent=t.enabled?"Silenciar micrófono":"Activar micrófono"};
+// ---------- retroalimentación ----------
+$("b-retro").onclick=async()=>{
+  if(dc||ws)colgar();
+  $("b-retro").disabled=true;estado("e-chat","Preparando comentarios…");
+  try{const d=await api("/api/alumno/retro",{codigo:CODIGO,transcripcion:transcripcion()});$("retro-txt").textContent=d.texto;$("retro").classList.remove("oculto");estado("e-chat","");guardarYa()}
+  catch(e){estado("e-chat",e.message,"mal")}finally{$("b-retro").disabled=false}
+};
+$("b-descargar").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([transcripcion()+(($("retro-txt").textContent)?"\n\nCOMENTARIOS:\n"+$("retro-txt").textContent:"")],{type:"text/plain"}));a.download="entrevista_ECOE.txt";a.click()};
+if(!API)estado("e-codigo","Falta configurar la dirección del servidor.","mal");
+</script>
+</body></html>
