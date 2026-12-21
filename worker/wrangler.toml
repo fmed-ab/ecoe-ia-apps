@@ -33,7 +33,7 @@ MODELO_TRANSCRIPCION = "gpt-transcribe"
 # ---------- Gemini (se activa si existe el secreto GEMINI_API_KEY) ----------
 # Compruebe los nombres en ai.google.dev/gemini-api/docs/models antes de desplegar.
 MODELOS_TEXTO_GEMINI = "gemini-3.8-flash,gemini-4-argon"
-MODELOS_VOZ_GEMINI = "gemini-3.8-live,gemini-4-live"
+MODELOS_VOZ_GEMINI = "gemini-live-1,gemini-4-live,gemini-3.8-live"
 VOCES_GEMINI = "Kore,Charon,Aoede,Puck,Leda,Orus,Zephyr,Fenrir"
 
 # Topes de seguridad del servidor (además del tope de gasto de cada proveedor).
