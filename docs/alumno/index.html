@@ -25,7 +25,7 @@ pre{white-space:pre-wrap;font-family:inherit;background:var(--fd);border-radius:
 .voz{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .punto{width:14px;height:14px;border-radius:50%;background:#bbb}.punto.on{background:#1a7f37;animation:p 1.2s infinite}@keyframes p{50%{opacity:.35}}
 .ayuda{font-size:.85rem;color:#556}
-.oculto{display:none}
+.oculto{display:none!important}
 </style></head>
 <body>
 <header><h1>Práctica ECOE · Paciente simulado</h1><p>Facultad de Medicina de Albacete (UCLM) · Práctica formativa, no cuenta para la nota</p></header>
@@ -59,7 +59,7 @@ pre{white-space:pre-wrap;font-family:inherit;background:var(--fd);border-radius:
     <div class="btns" id="modos"></div>
     <div id="panel-voz" class="oculto" style="margin-top:12px">
       <div class="voz"><span class="punto" id="punto"></span><span id="e-voz">Pulsa «Empezar a hablar» y saluda al paciente.</span><b id="reloj"></b></div>
-      <div class="btns"><button id="b-voz">Empezar a hablar</button><button class="s" id="b-mute" disabled>Silenciar micrófono</button><button class="rojo" id="b-colgar" disabled>Terminar</button></div>
+      <div class="btns"><button id="b-voz">Empezar a hablar</button><button class="s" id="b-mute" disabled>Silenciar micrófono</button><button class="rojo" id="b-colgar" disabled>Terminar</button><button class="s oculto" id="b-cancelar">Cancelar</button></div>
     </div>
     <p class="ayuda">Órdenes: di o escribe <b>«exploro …»</b> (p. ej. «exploro el abdomen») para conocer la exploración, <b>«solicito …»</b> (p. ej. «solicito un electro») para ver una prueba y <b>«fin»</b> para terminar.</p>
     <div id="chat"></div>
@@ -135,6 +135,7 @@ $("b-entrar").onclick=async()=>{
 };
 function enLlamada(){return (dc&&dc.readyState==="open")||(ws&&ws.readyState===1&&gListo)}
 function modo(m){
+  if(m!=="voz")cancelarConexion();
   [...$("modos").children].forEach(b=>b.className=(b.textContent==="Hablar")===(m==="voz")?"":"s");
   $("panel-voz").classList.toggle("oculto",m!=="voz");
   $("entrada").classList.toggle("oculto",m!=="texto"&&!(m==="voz"&&enLlamada()));
@@ -159,26 +160,61 @@ $("b-enviar").onclick=async()=>{
   finally{$("b-enviar").disabled=false;$("msg").focus()}
 };
 // ---------- hablado ----------
+// La conexión tiene dos fases, cada una con su límite: permiso del micrófono y conexión con la IA.
+const ESPERA_MICRO=45000,ESPERA_CONEXION=25000;
+const FALLO_RED=" Puede que la red bloquee las llamadas de voz: prueba con otra red (por ejemplo, los datos del móvil) o usa el modo escrito.";
+let intento=0,cortar=null,tEspera=null,ticEspera=null;
+const vigente=n=>n===intento;
+class Cancelado extends Error{}
+function fase(texto,ms,aviso){
+  clearTimeout(tEspera);clearInterval(ticEspera);
+  const t0=Date.now(),pinta=()=>{const s=Math.round((Date.now()-t0)/1000);$("e-voz").textContent=texto+(s?" ("+s+" s)":"")};
+  pinta();ticEspera=setInterval(pinta,1000);
+  tEspera=setTimeout(()=>cortar&&cortar(new Error(aviso)),ms);
+}
+function finFase(){clearTimeout(tEspera);clearInterval(ticEspera);tEspera=ticEspera=cortar=null;$("b-cancelar").classList.add("oculto")}
+function cancelarConexion(){if(cortar)cortar(new Cancelado())}
+$("b-cancelar").onclick=cancelarConexion;
+function errorMicro(e){
+  return ({NotAllowedError:"El navegador no tiene permiso para usar el micrófono. Pulsa el icono que hay junto a la dirección de la página, permite el micrófono y vuelve a intentarlo.",
+    NotFoundError:"No se ha encontrado ningún micrófono. Conecta uno y vuelve a intentarlo.",
+    NotReadableError:"No se puede usar el micrófono. Cierra otros programas que lo estén usando (Teams, Zoom…) y vuelve a intentarlo."})[e.name]||"No se pudo abrir el micrófono: "+e.message;
+}
+async function pedirMicro(n){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("Este navegador no permite usar el micrófono. Abre la página en Chrome, Edge o Firefox.");
+  fase("Permite el micrófono: el navegador te lo pregunta en la parte superior de la ventana…",ESPERA_MICRO,"No se ha dado permiso para usar el micrófono a tiempo. Vuelve a pulsar «Empezar a hablar» y elige «Permitir».");
+  let m;try{m=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}})}catch(e){throw new Error(errorMicro(e))}
+  if(!vigente(n)){m.getTracks().forEach(t=>t.stop());throw new Cancelado()}
+  micro=m;
+  fase("Conectando con el paciente…",ESPERA_CONEXION,"No se ha podido conectar con el paciente a tiempo."+FALLO_RED);
+}
 $("b-voz").onclick=async()=>{
-  $("b-voz").disabled=true;$("e-voz").textContent="Conectando…";estado("e-chat","");
+  const n=++intento;
+  $("b-voz").disabled=true;$("b-cancelar").classList.remove("oculto");estado("e-chat","");
+  const corte=new Promise((_,ko)=>{cortar=ko});
+  const conectar=async()=>{await pedirMicro(n);await (INFO.proveedor==="gemini"?vozGemini(n):vozOpenAI(n))};
   try{
-    MODOS_USADOS.add("voz");
-    if(INFO.proveedor==="gemini")await vozGemini();else await vozOpenAI();
+    await Promise.race([conectar(),corte]);
+    finFase();MODOS_USADOS.add("voz");
     $("b-mute").disabled=false;$("b-colgar").disabled=false;
-  }catch(e){colgar(true);$("e-voz").textContent="";estado("e-chat",e.name==="NotAllowedError"?"Necesitas permitir el uso del micrófono.":e.message,"mal");$("b-voz").disabled=false}
+    $("e-voz").textContent="Conectado. Saluda al paciente.";$("punto").classList.add("on");$("entrada").classList.remove("oculto");
+  }catch(e){
+    intento++;finFase();colgar(true);
+    $("e-voz").textContent="Pulsa «Empezar a hablar» y saluda al paciente.";
+    if(e instanceof Cancelado)estado("e-chat","Conexión cancelada.");else estado("e-chat",e.message,"mal");
+  }
 };
 function empezarReloj(min){fin=Date.now()+min*60000;tic=setInterval(reloj,1000);reloj();burbuja("sistema","Conversación hablada iniciada (máximo "+min+" min).")}
 function reloj(){const s=Math.max(0,Math.round((fin-Date.now())/1000));$("reloj").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");if(s<=0){colgar();burbuja("sistema","Se ha agotado el tiempo de la conversación.")}}
 
 // OpenAI Realtime por WebRTC
-async function vozOpenAI(){
-  pc=new RTCPeerConnection();
+async function vozOpenAI(n){
+  const p=pc=new RTCPeerConnection();
   const audio=document.createElement("audio");audio.autoplay=true;document.body.appendChild(audio);
-  pc.ontrack=e=>audio.srcObject=e.streams[0];
-  micro=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
-  pc.addTrack(micro.getTracks()[0],micro);
-  dc=pc.createDataChannel("oai-events");
-  dc.onmessage=e=>{const ev=JSON.parse(e.data);
+  p.ontrack=e=>audio.srcObject=e.streams[0];
+  p.addTrack(micro.getTracks()[0],micro);
+  const canal=dc=p.createDataChannel("oai-events");
+  canal.onmessage=e=>{const ev=JSON.parse(e.data);
     if(ev.type==="conversation.item.input_audio_transcription.completed")burbuja("alumno",ev.transcript);
     else if(ev.type==="response.output_audio_transcript.done")burbuja("paciente",ev.transcript);
     else if(ev.type==="input_audio_buffer.speech_started")$("e-voz").textContent="Te escucho…";
@@ -186,10 +222,21 @@ async function vozOpenAI(){
     else if(ev.type==="response.done")$("e-voz").textContent="Habla cuando quieras.";
     else if(ev.type==="error")estado("e-chat","Error de la conversación: "+(ev.error&&ev.error.message||""),"mal");
   };
-  dc.onopen=()=>{$("e-voz").textContent="Conectado. Saluda al paciente.";$("punto").classList.add("on");$("entrada").classList.remove("oculto")};
-  const offer=await pc.createOffer();await pc.setLocalDescription(offer);
-  const d=await api("/api/alumno/voz",{codigo:CODIGO,sdp:offer.sdp});
-  await pc.setRemoteDescription({type:"answer",sdp:d.sdp});
+  let abierto=false;
+  const listo=new Promise((ok,ko)=>{
+    canal.onopen=()=>{abierto=true;ok()};
+    p.onconnectionstatechange=()=>{
+      if(p.connectionState!=="failed"||pc!==p)return;
+      if(!abierto)ko(new Error("No se ha podido abrir la llamada de voz."+FALLO_RED));
+      else{colgar();burbuja("sistema","Se ha perdido la conexión de la conversación hablada.")}
+    };
+  });
+  listo.catch(()=>{});
+  const offer=await p.createOffer();if(!vigente(n))throw new Cancelado();
+  await p.setLocalDescription(offer);if(!vigente(n))throw new Cancelado();
+  const d=await api("/api/alumno/voz",{codigo:CODIGO,sdp:offer.sdp});if(!vigente(n))throw new Cancelado();
+  await p.setRemoteDescription({type:"answer",sdp:d.sdp});
+  await listo;if(!vigente(n))throw new Cancelado();
   empezarReloj(d.min_sesion);
 }
 
@@ -215,28 +262,28 @@ function reproducir(b64,mime){
 function callarPaciente(){fuentes.forEach(s=>{try{s.stop()}catch(e){}});fuentes=[];nextT=0}
 function vaciarAlumno(){if(bufAl.trim())burbuja("alumno",bufAl);bufAl=""}
 function vaciarPaciente(){if(bufPa.trim())burbuja("paciente",bufPa);bufPa=""}
-async function vozGemini(){
-  const d=await api("/api/alumno/voz",{codigo:CODIGO});
-  micro=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
+async function vozGemini(n){
+  const d=await api("/api/alumno/voz",{codigo:CODIGO});if(!vigente(n))throw new Cancelado();
   ctxOut=new AudioContext();ctxIn=new AudioContext();
-  await ctxIn.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET],{type:"text/javascript"})));
+  await ctxIn.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET],{type:"text/javascript"})));if(!vigente(n))throw new Cancelado();
   nodo=new AudioWorkletNode(ctxIn,"pcm16k",{processorOptions:{rate:ctxIn.sampleRate}});
   const silencio=ctxIn.createGain();silencio.gain.value=0;
   ctxIn.createMediaStreamSource(micro).connect(nodo);nodo.connect(silencio);silencio.connect(ctxIn.destination);
   nodo.port.onmessage=e=>{const t=micro&&micro.getTracks()[0];if(ws&&ws.readyState===1&&gListo&&t&&t.enabled)ws.send(JSON.stringify({realtimeInput:{audio:{data:aB64(e.data),mimeType:"audio/pcm;rate=16000"}}}))};
   gListo=false;bufAl="";bufPa="";
   await new Promise((ok,ko)=>{
-    ws=new WebSocket(d.ws+"?access_token="+d.token);
+    const sock=ws=new WebSocket(d.ws+"?access_token="+d.token);
     const espera=setTimeout(()=>ko(new Error("Gemini no ha respondido a tiempo.")),15000);
-    ws.onopen=()=>ws.send(JSON.stringify({setup:{model:d.modelo}}));
+    ws.onopen=()=>sock.send(JSON.stringify({setup:{model:d.modelo}}));
     ws.onerror=()=>{};
     ws.onclose=e=>{clearTimeout(espera);
+      if(ws!==sock){ko(new Cancelado());return}
       if(!gListo){ko(new Error("No se pudo abrir la conversación con Gemini"+(e.reason?": "+e.reason:"")+"."));return}
       if(ws){const r=e.reason;colgar();burbuja("sistema","Conversación hablada terminada"+(e.code!==1000&&r?" ("+r+")":"")+".")}};
     ws.onmessage=async e=>{
       let m;try{m=JSON.parse(typeof e.data==="string"?e.data:await e.data.text())}catch(x){return}
-      if(m.setupComplete&&!gListo){gListo=true;clearTimeout(espera);ctxOut.resume();
-        $("e-voz").textContent="Conectado. Saluda al paciente.";$("punto").classList.add("on");$("entrada").classList.remove("oculto");empezarReloj(d.min_sesion);ok()}
+      if(ws!==sock)return;
+      if(m.setupComplete&&!gListo){gListo=true;clearTimeout(espera);ctxOut.resume();empezarReloj(d.min_sesion);ok()}
       const sc=m.serverContent;
       if(sc){
         if(sc.interrupted){callarPaciente();vaciarPaciente();$("e-voz").textContent="Te escucho…"}
@@ -266,9 +313,9 @@ $("b-colgar").onclick=()=>{colgar();burbuja("sistema","Conversación hablada ter
 $("b-mute").onclick=()=>{const t=micro&&micro.getTracks()[0];if(!t)return;t.enabled=!t.enabled;$("b-mute").textContent=t.enabled?"Silenciar micrófono":"Activar micrófono"};
 // ---------- retroalimentación ----------
 $("b-retro").onclick=async()=>{
-  if(dc||ws)colgar();
+  cancelarConexion();if(dc||ws)colgar();
   $("b-retro").disabled=true;estado("e-chat","Preparando comentarios…");
-  try{const d=await api("/api/alumno/retro",{codigo:CODIGO,transcripcion:transcripcion()});$("retro-txt").textContent=d.texto;$("retro").classList.remove("oculto");estado("e-chat","");guardarYa()}
+  try{const d=await api("/api/alumno/retro",{codigo:CODIGO,transcripcion:transcripcion(),turnos:HIST.filter(x=>x.rol!=="sistema").map(({rol,texto})=>({rol,texto}))});$("retro-txt").textContent=d.texto;$("retro").classList.remove("oculto");estado("e-chat","");guardarYa()}
   catch(e){estado("e-chat",e.message,"mal")}finally{$("b-retro").disabled=false}
 };
 $("b-descargar").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([transcripcion()+(($("retro-txt").textContent)?"\n\nCOMENTARIOS:\n"+$("retro-txt").textContent:"")],{type:"text/plain"}));a.download="entrevista_ECOE.txt";a.click()};
