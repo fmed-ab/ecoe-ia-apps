@@ -1,6 +1,6 @@
 # ECOE-IA · Apps del profesorado y del alumnado
 
-Versión 1.1 · Facultad de Medicina de Albacete (UCLM)
+Versión 1.2 · Facultad de Medicina de Albacete (UCLM)
 
 Este repositorio contiene dos aplicaciones web para preparar y practicar estaciones ECOE de anamnesis con un **paciente simulado por IA**, que responde por escrito o **hablando**:
 
@@ -48,10 +48,11 @@ Navegador (GitHub Pages) ──► Servidor del proyecto (Cloudflare Worker + ba
 Abre la app del profesorado y escribe la **contraseña común del profesorado**. La sesión dura 12 horas.
 
 ### 2.2 Pestaña 1 · Generar caso
-1. Rellena los **parámetros obligatorios**: código del caso, especialidad, bloque temático, asignatura, curso, tema o motivo de consulta, diagnóstico objetivo, dificultad, contexto asistencial, duración, perfil y antecedentes del paciente, objetivos docentes, modalidad, número de ítems de anamnesis, autor y fecha, y las fuentes que adjuntarás. Los opcionales (peso de los bloques, ejemplos de estructura) mejoran el resultado.
-2. Pulsa **Montar prompt**. Se construye el prompt maestro v3.1 con tus parámetros.
-3. En la tarjeta **«Generar el caso con la IA»**, elige la **IA** (OpenAI o Gemini) y el **modelo**.
-4. Adjunta los **PDF de las fuentes** (guías, protocolos): hasta 10 archivos y unos 20 MB en total. Marca la **búsqueda web** si quieres que el modelo consulte internet.
+1. Rellena los **parámetros obligatorios**: código del caso, especialidad, bloque temático, asignatura, curso, tema o motivo de consulta, diagnóstico objetivo, dificultad, contexto asistencial, duración, perfil y antecedentes del paciente, objetivos docentes, modalidad, número de ítems de anamnesis, autor y fecha, y las guías que debe citar. Los opcionales (peso de los bloques, factores psicosociales) mejoran el resultado.
+2. En **«Fuentes y ejemplos»**, carga los PDF, cada uno en su apartado: **capítulo del tratado** usado en clase (solo el capítulo, no el libro entero), **apuntes de clase**, **caso antiguo** (la IA copia su estructura, no su contenido) y, si quieres, **guías o protocolos**. En total, **mínimo 2, óptimo de 3 a 5 y máximo 10**, hasta 20 MB. Puedes añadirlos de uno en uno o varios a la vez, y quitarlos. Los nombres se escriben solos. Si recargas la página, hay que volver a cargar los archivos.
+3. Pulsa **Montar prompt**. Se construye el prompt maestro v3.1 con tus parámetros.
+4. En la tarjeta **«Generar el caso con la IA»**, elige la **IA** (OpenAI o Gemini) y el **modelo**.
+   Marca la **búsqueda web** si quieres que el modelo consulte internet.
 5. Pulsa **Generar con la API**. Tarda varios minutos. El caso aparece en un cuadro editable.
 6. Opciones del resultado: **Copiar caso**, **Descargar .md** o **Llevar a «Práctica del alumnado»**.
 
@@ -107,7 +108,7 @@ Debajo hay la lista de **prácticas publicadas** (con IA, modelos, número de co
 2. Lee el aviso de privacidad y marca la casilla.
 3. Lee la **situación** del caso. Si quieres, escribe tu nombre (es opcional) para que tu profesor sepa que la entrevista es tuya.
 4. Elige **Hablar** o **Escribir**:
-   - **Hablar:** pulsa «Empezar a hablar», permite el uso del micrófono y saluda al paciente. Puedes interrumpirle, silenciar el micrófono o terminar. También puedes escribir durante la llamada. Hay un reloj con el tiempo máximo.
+   - **Hablar:** pulsa «Empezar a hablar», permite el uso del micrófono cuando lo pida el navegador y saluda al paciente. Si tarda, puedes **cancelar**; la app deja de intentarlo sola a los 45 segundos sin permiso o a los 25 sin conexión. Puedes interrumpirle, silenciar el micrófono o terminar. También puedes escribir durante la llamada. Hay un reloj con el tiempo máximo.
    - **Escribir:** escribe tus preguntas y pulsa Enviar.
 5. Órdenes especiales, hablando o escribiendo:
 
@@ -117,7 +118,7 @@ Debajo hay la lista de **prácticas publicadas** (con IA, modelos, número de co
 | «**solicito** un electro» | Da el resultado de esa prueba, sin interpretarlo |
 | «**fin**» | El paciente se despide y termina la entrevista |
 
-6. Al terminar, **«Terminar y pedir comentarios»** (si el profesor lo activó) da una retroalimentación orientativa: qué ítems de la anamnesis cubriste y cuáles faltaron, la comunicación y algunos consejos. **No es una nota.**
+6. Al terminar, **«Terminar y pedir comentarios»** (si el profesor lo activó) da una retroalimentación orientativa: qué ítems de la anamnesis cubriste (con la cita literal de tu pregunta) y cuáles faltaron, la comunicación y algunos consejos. Solo cuentan tus preguntas, no lo que el paciente contó por su cuenta. **No es una nota.**
 7. **«Descargar la entrevista»** guarda la transcripción en un archivo de texto.
 
 Consejos: usa un ordenador con **Chrome, Edge o Firefox** actualizados y permite el micrófono. Habla en un sitio tranquilo y con auriculares para evitar el eco.
@@ -221,7 +222,7 @@ Las variables de `wrangler.toml` no son secretas. Las claves **nunca** se escrib
 | «OpenAI devolvió un error» o «Gemini devolvió un error» | Normalmente el nombre del modelo es incorrecto o la cuenta no tiene saldo o se ha alcanzado el tope |
 | «Se ha alcanzado el límite de gasto» | Aumenta el tope en el proveedor, o espera al mes siguiente |
 | «Se ha alcanzado el límite de uso de hoy» | Se superó el máximo diario de ese código. Aumenta el límite al publicar o reparte más códigos |
-| El alumno no puede hablar | Debe permitir el micrófono en el navegador. En Gemini, además, el permiso temporal caduca: debe pulsar de nuevo «Empezar a hablar» |
+| El alumno no puede hablar | Leer el mensaje que muestra la app. Si es el micrófono, debe permitirlo en el navegador. Si no se puede conectar, puede que la red bloquee las llamadas de voz (sobre todo con OpenAI, que usa WebRTC): probar con otra red, con una práctica de Gemini o con el modo escrito |
 | No se guardan las conversaciones | Comprueba que la práctica tenía marcado «Guardar las transcripciones» y que el alumno ha recibido al menos una respuesta |
 
 ---
@@ -238,7 +239,17 @@ Las variables de `wrangler.toml` no son secretas. Las claves **nunca** se escrib
 
 ---
 
-## 10. Estructura del repositorio
+## 10. Cambios de la versión 1.2
+
+- Carga de PDF por apartados, acumulativa y con botón de quitar.
+- Voz: aviso para permitir el micrófono, tiempo máximo y botón de cancelar. El micrófono se pide antes de abrir la conversación, así que un permiso denegado ya no gasta una de las conversaciones del día.
+- Comentarios orientativos con un prompt propio (`PROMPT_RETRO` en `worker/src/index.js`, distinto del prompt de la tesis). El servidor comprueba que cada cita aparece de verdad en una pregunta del alumno; si no aparece, el ítem no cuenta como cumplido.
+
+Al actualizar desde la 1.1 hay que volver a ejecutar `npx wrangler deploy` en la carpeta `worker`.
+
+---
+
+## 11. Estructura del repositorio
 
 ```
 ecoe-ia-apps/

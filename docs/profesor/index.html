@@ -43,6 +43,11 @@ th{background:#eef3f8}
 .chk input{margin-top:4px}
 details{margin:6px 0}summary{cursor:pointer;font-weight:600}
 .pill{display:inline-block;background:#eef3f8;border-radius:12px;padding:1px 9px;font-size:.78rem;margin-left:6px;color:var(--suave)}
+.carga{border:1px solid var(--borde);border-radius:8px;padding:12px 14px;background:#fbfcfe}
+.carga h3{margin:0 0 2px;font-size:.95rem}.carga button.b{margin-top:8px}
+.carga ul{list-style:none;margin:8px 0 0;padding:0}
+.carga li{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--borde);padding:5px 0;font-size:.85rem;overflow-wrap:anywhere}
+.carga li button{border:1px solid var(--borde);background:#fff;color:var(--rojo);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:.8rem;flex:none}
 .switch{display:flex;gap:8px;align-items:center;font-weight:400}
 footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
 @media print{nav,.btns,header{display:none}}
@@ -51,7 +56,7 @@ footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
 <body>
 <header>
   <h1>ECOE-IA · App del profesorado</h1>
-  <p>Facultad de Medicina de Albacete (UCLM) · Versión 3.1 (apps v1.1) · Basado en el Prompt maestro v3.1 para la generación de casos clínicos ECOE (ajustado a la solicitud al CEIS del proyecto ECOE-IA)</p>
+  <p>Facultad de Medicina de Albacete (UCLM) · Versión 3.1 (apps v1.2) · Basado en el Prompt maestro v3.1 para la generación de casos clínicos ECOE (ajustado a la solicitud al CEIS del proyecto ECOE-IA)</p>
   <div id="login-bar" style="margin-top:8px;font-size:.9rem"></div>
 </header>
 <div class="card" id="login" style="max-width:520px;margin:24px auto;display:none">
@@ -72,7 +77,7 @@ footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
 
 <!-- ========== 1. GENERAR ========== -->
 <section class="tab act" id="t-gen">
-  <div class="info">Rellene los campos y pulse <b>Montar prompt</b>. La página sustituye todas las variables en el texto, de modo que el modelo no tiene que resolverlas. Después copie el prompt y péguelo en el chat de IA <b>junto con los PDF de las fuentes y los casos de ejemplo</b>. Se recomienda la cuenta de la Facultad en la plataforma de OpenAI; si usa otra, desactive el uso de sus conversaciones para entrenar, porque el caso es material de examen. Esta página no envía nada a ningún servidor.</div>
+  <div class="info">Rellene los campos y pulse <b>Montar prompt</b>. La página sustituye todas las variables en el texto, de modo que el modelo no tiene que resolverlas. Después copie el prompt y péguelo en el chat de IA <b>junto con los PDF de las fuentes y los casos de ejemplo</b>, o genere el caso aquí mismo con la tarjeta «Generar el caso con la IA». Se recomienda la cuenta de la Facultad en la plataforma de OpenAI; si usa otra, desactive el uso de sus conversaciones para entrenar, porque el caso es material de examen. Los PDF y el prompt solo se envían a la IA cuando pulsa <b>Generar con la API</b>.</div>
 
   <div class="card">
     <h2>Parámetros obligatorios</h2>
@@ -80,6 +85,11 @@ footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
   </div>
   <div class="card">
     <h2>Fuentes y ejemplos</h2>
+    <div class="info"><b>Cargue aquí los PDF, cada uno en su apartado.</b> En total: <b>mínimo 2, óptimo de 3 a 5, máximo 10</b> (hasta 20 MB entre todos). Puede añadirlos de uno en uno o varios a la vez.</div>
+    <div class="grid" id="cargas"></div>
+    <div class="estado" id="e-pdfs" role="status"></div>
+    <h3>Nombres y guías que verá la IA</h3>
+    <p class="ayuda">Los nombres de los archivos se escriben solos al cargarlos. Las guías que debe citar las indica usted.</p>
     <div class="grid" id="g-fue"></div>
     <div id="sugerencias" class="info" style="display:none"></div>
   </div>
@@ -108,11 +118,11 @@ footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
   </div>
   <div class="card" id="card-api-gen">
     <h2>Generar el caso con la IA (OpenAI o Gemini)</h2>
-    <p class="ayuda">Monte primero el prompt. Después elija el modelo, adjunte los PDF de las fuentes (máximo 10, hasta unos 20 MB en total) y pulse <b>Generar</b>. La generación puede tardar varios minutos. Si la casilla de búsqueda web está marcada, el modelo podrá buscar en internet.</p>
+    <p class="ayuda">Monte primero el prompt. Después elija el modelo, compruebe que ha cargado los PDF en «Fuentes y ejemplos» y pulse <b>Generar</b>. La generación puede tardar varios minutos. Si la casilla de búsqueda web está marcada, el modelo podrá buscar en internet.</p>
     <div class="grid">
       <div><label>IA</label><select id="g-prov"></select></div>
       <div><label>Modelo</label><select id="g-modelo"></select></div>
-      <div><label>Fuentes en PDF</label><input type="file" id="g-pdfs" accept="application/pdf" multiple></div>
+      <div><label>PDF que se enviarán</label><div id="g-pdfs-resumen" class="ayuda"></div></div>
     </div>
     <div class="btns"><button class="b" id="b-generar" disabled>Generar con la API</button><button class="b sec" id="b-gen-copiar" disabled>Copiar caso</button><button class="b sec" id="b-gen-md" disabled>Descargar .md</button><button class="b sec" id="b-gen-practica" disabled>Llevar a «Práctica del alumnado»</button></div>
     <div class="estado" id="e-generar"></div>
@@ -342,9 +352,9 @@ const CAMPOS = [
  ["opc","PESO_BLOQUES","Peso de los bloques de puntuación","txt",0,"Según el reglamento de la ECOE del curso. Si se deja vacío: Anamnesis 35 + Exploración 35 + Informe 15 + Actitud 15"],
  ["obl","AUTOR_REVISOR","Autor / revisor","txt",1,"p. ej. Dr. J. García Pérez, Servicio de Cardiología, CHUA"],
  ["obl","FECHA_VERSION","Fecha y versión","txt",1,"p. ej. Mayo 2026, v1.0"],
- ["fue","FUENTES_ADJUNTAS","Fuentes adjuntas (nombres de archivo)","area",1,"Lista exacta de los PDF que adjuntará al chat. p. ej. Harrison_Cap274_TEP.pdf; ESC2019_Guidelines_PE.pdf"],
+ ["fue","FUENTES_ADJUNTAS","Fuentes adjuntas (nombres de archivo)","area",1,"Se rellena solo al cargar el capítulo, los apuntes y las guías. p. ej. Harrison_Cap274_TEP.pdf; Apuntes_TEP.pdf"],
  ["fue","GUIAS_REFERENCIA","Guías de referencia que debe citar","area",1,"p. ej. ESC 2019 Guidelines on PE; SEPAR Normativa TEP 2022; Farreras-Rozman 19.ª ed., cap. 84"],
- ["fue","EJEMPLOS_ESTRUCTURA","Ejemplos de estructura (casos previos)","area",0,"Casos ECOE previos de la facultad que adjunta como plantilla. p. ej. EJEMPLO_Caso2_TEP.docx"],
+ ["fue","EJEMPLOS_ESTRUCTURA","Ejemplos de estructura (casos antiguos)","area",0,"Se rellena solo al cargar el caso antiguo en PDF. p. ej. EJEMPLO_Caso2_TEP.pdf"],
  ["opc","IDIOMA_PACIENTE","Idioma y registro del paciente","txt",0,"Por defecto: castellano coloquial. p. ej. castellano con acento de Albacete; nivel educativo bajo"],
  ["opc","FACTORES_PSICOSOCIALES","Factores psicosociales","area",0,"p. ej. paciente ansioso, viudo reciente, escasa adherencia terapéutica"],
  ["opc","PRUEBAS_DISPONIBLES","Pruebas disponibles bajo demanda","area",0,"p. ej. ECG, Rx tórax PA y lateral, analítica con dímero D, gasometría arterial"],
@@ -392,6 +402,53 @@ function sugerir(){
 // todas las fuentes en la pestaña de consulta
 $("fuentes-todas").innerHTML=Object.entries(FUENTES).map(([k,l])=>`<details><summary>${esc(k)}</summary><ul>${l.map(f=>`<li>${esc(f)}</li>`).join("")}</ul></details>`).join("");
 
+// ---------- carga de PDF ----------
+const TIPOS_PDF=[
+ ["tratado","1. Capítulo del tratado usado en clase","Solo el capítulo del tema, no el libro entero.","FUENTES_ADJUNTAS","Capítulo del tratado usado en clase"],
+ ["apuntes","2. Apuntes de clase","Los apuntes o las diapositivas del tema, en PDF.","FUENTES_ADJUNTAS","Apuntes de clase"],
+ ["caso","3. Caso antiguo en PDF","Un caso ECOE previo. La IA copia su estructura, no su contenido.","EJEMPLOS_ESTRUCTURA","Caso antiguo (solo como modelo de estructura; no es fuente clínica ni se copian sus datos)"],
+ ["guia","4. Guías o protocolos (opcional)","Guías clínicas o protocolos del hospital, si quiere añadirlos.","FUENTES_ADJUNTAS","Guías o protocolos"]
+];
+const MIN_PDF=2,MAX_PDF=10,MAX_BYTES=20*1024*1024;
+let PDFS=[]; // {tipo,file}
+const mb=n=>Math.max(n/1048576,n?0.1:0).toLocaleString("es",{maximumFractionDigits:1})+" MB";
+const bytesPdf=()=>PDFS.reduce((a,p)=>a+p.file.size,0);
+const nombresEn=c=>$("v-"+c).value.split(/[;\n]/).map(x=>x.trim()).filter(Boolean);
+function ponerNombres(c,l){$("v-"+c).value=l.join("; ");$("v-"+c).classList.remove("falta");guardarLocal()}
+$("cargas").innerHTML=TIPOS_PDF.map(([t,et,ay])=>`<div class="carga"><h3>${et}</h3><div class="ayuda">${ay}</div><button type="button" class="b sec" data-anadir="${t}" aria-label="Añadir PDF: ${et}">Añadir PDF…</button><input type="file" id="pdf-${t}" accept="application/pdf,.pdf" multiple style="display:none"><ul id="lista-${t}"></ul></div>`).join("");
+function anadirPdfs(tipo,files){
+  const campo=TIPOS_PDF.find(t=>t[0]===tipo)[3],avisos=[];
+  for(const f of files){
+    if(!/\.pdf$/i.test(f.name)){avisos.push("«"+f.name+"» no es un PDF.");continue}
+    if(PDFS.some(p=>p.file.name===f.name)){avisos.push("Ya hay un archivo llamado «"+f.name+"».");continue}
+    if(PDFS.length>=MAX_PDF){avisos.push("«"+f.name+"» no se ha añadido: el máximo es "+MAX_PDF+" PDF.");continue}
+    if(bytesPdf()+f.size>MAX_BYTES){avisos.push("«"+f.name+"» ("+mb(f.size)+") no se ha añadido: se superarían los 20 MB en total.");continue}
+    PDFS.push({tipo,file:f});
+    const l=nombresEn(campo);if(!l.includes(f.name))ponerNombres(campo,[...l,f.name]);
+  }
+  pintarPdfs(avisos);
+}
+function quitarPdf(i){
+  const [p]=PDFS.splice(i,1),campo=TIPOS_PDF.find(t=>t[0]===p.tipo)[3];
+  ponerNombres(campo,nombresEn(campo).filter(x=>x!==p.file.name));pintarPdfs();
+}
+function pintarPdfs(avisos=[]){
+  TIPOS_PDF.forEach(([t])=>{$("lista-"+t).innerHTML=PDFS.map((p,i)=>p.tipo===t?`<li><span>${esc(p.file.name)} <span class="ayuda">${mb(p.file.size)}</span></span><button type="button" data-quitar="${i}" aria-label="Quitar ${esc(p.file.name)}">Quitar</button></li>`:"").join("")});
+  const n=PDFS.length;
+  let t=n?n+(n===1?" PDF cargado":" PDF cargados")+" ("+mb(bytesPdf())+"). ":"Todavía no hay ningún PDF cargado. ";
+  t+=n<MIN_PDF?"Faltan "+(MIN_PDF-n)+" para el mínimo.":n<3?"Cumple el mínimo; lo óptimo es de 3 a 5.":n<=5?"Número óptimo.":n<MAX_PDF?"Por encima de lo óptimo (3 a 5), pero válido.":"Ha llegado al máximo.";
+  if(!n&&(nombresEn("FUENTES_ADJUNTAS").length||nombresEn("EJEMPLOS_ESTRUCTURA").length))t+=" El navegador recuerda los nombres, pero no los archivos: vuelva a cargarlos.";
+  $("e-pdfs").className="estado "+(avisos.length?"mal":n>=MIN_PDF?"ok":"");
+  $("e-pdfs").textContent=[...avisos,t].join(" ");
+  $("g-pdfs-resumen").textContent=n?PDFS.map(p=>p.file.name).join("; "):"Ninguno. Cárguelos en «Fuentes y ejemplos».";
+}
+$("cargas").addEventListener("click",e=>{
+  const a=e.target.closest("[data-anadir]"),q=e.target.closest("[data-quitar]");
+  if(a)$("pdf-"+a.dataset.anadir).click();else if(q)quitarPdf(+q.dataset.quitar);
+});
+$("cargas").addEventListener("change",e=>{if(e.target.type!=="file")return;anadirPdfs(e.target.id.slice(4),[...e.target.files]);e.target.value=""});
+pintarPdfs();
+
 // ---------- montar prompt ----------
 let PROMPT="";
 function montar(){
@@ -399,7 +456,7 @@ function montar(){
   CAMPOS.forEach(c=>{if(c[4]&&!v[c[1]]){faltan.push(c[2]);$("v-"+c[1]).classList.add("falta")}});
   if(faltan.length){
     $("e-montar").className="estado mal";$("e-montar").textContent="Faltan campos obligatorios: "+faltan.join(", ")+".";
-    $("prev").style.display="none";$("b-copiar").disabled=$("b-txt").disabled=true;return;
+    PROMPT="";$("prev").style.display="none";$("b-copiar").disabled=$("b-txt").disabled=true;return;
   }
   let t=TPL;
   // la página resuelve las variables: se sustituye el bloque de resolución
@@ -415,6 +472,10 @@ function montar(){
   });
   if(v._busqueda){
     t=t.replace(/(· Ejemplos de estructura[^\n]*\n)/,"$1· Filtros de búsqueda ....... "+(v.FILTROS_BUSQUEDA||DEFECTOS.FILTROS_BUSQUEDA)+"\n");
+  }
+  if(PDFS.length){
+    const papeles=TIPOS_PDF.map(([k,,,,papel])=>{const l=PDFS.filter(p=>p.tipo===k).map(p=>p.file.name);return l.length?"    - "+papel+": "+l.join("; ")+"\n":""}).join("");
+    t=t.replace(/\n# 3\. AJUSTE POR CURSO/,m=>"  · Papel de cada PDF adjunto:\n"+papeles+m);
   }
   PROMPT=t.trim();
   $("prev").textContent=PROMPT;$("prev").style.display="";
@@ -435,8 +496,8 @@ $("b-copiar").onclick=()=>copiar(PROMPT,$("e-montar"));
 $("b-txt").onclick=()=>descargar("Prompt_ECOE_"+nombreBase()+".txt",PROMPT,"text/plain;charset=utf-8");
 $("b-guardar").onclick=()=>descargar("Parametros_ECOE_"+nombreBase()+".json",JSON.stringify(valores(),null,2),"application/json");
 $("b-cargar").onclick=()=>$("f-cargar").click();
-$("f-cargar").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{ponerValores(JSON.parse(t));guardarLocal();$("e-montar").className="estado ok";$("e-montar").textContent="Parámetros cargados de "+f.name+"."}catch(err){$("e-montar").className="estado mal";$("e-montar").textContent="El archivo no es un JSON de parámetros válido."}});e.target.value=""};
-$("b-limpiar").onclick=()=>{if(!confirm("¿Vaciar todos los campos?"))return;CAMPOS.forEach(c=>$("v-"+c[1]).value="");guardarLocal();sugerir();$("prev").style.display="none"};
+$("f-cargar").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{ponerValores(JSON.parse(t));PDFS.forEach(p=>{const c=TIPOS_PDF.find(x=>x[0]===p.tipo)[3],l=nombresEn(c);if(!l.includes(p.file.name))ponerNombres(c,[...l,p.file.name])});guardarLocal();pintarPdfs();$("e-montar").className="estado ok";$("e-montar").textContent="Parámetros cargados de "+f.name+"."}catch(err){$("e-montar").className="estado mal";$("e-montar").textContent="El archivo no es un JSON de parámetros válido."}});e.target.value=""};
+$("b-limpiar").onclick=()=>{if(!confirm("¿Vaciar todos los campos?"))return;CAMPOS.forEach(c=>$("v-"+c[1]).value="");PDFS=[];pintarPdfs();guardarLocal();sugerir();$("prev").style.display="none"};
 $("g-filtros").style.display=$("busqueda").checked?"":"none";
 
 // ---------- lista de comprobación ----------
@@ -492,7 +553,7 @@ REGLAS DEL PACIENTE
 - Si escribe "EXPLORO …" (p. ej. "EXPLORO abdomen", "EXPLORO constantes"), sal momentáneamente del papel y escribe "[Exploración]" seguido SOLO de los hallazgos de esa zona según la sección F. Si esa zona no tiene hallazgos patológicos, responde "Sin hallazgos patológicos". No adelantes otras zonas.
 - Si escribe "SOLICITO …" (p. ej. "SOLICITO ECG"), escribe "[Resultado]" seguido SOLO del resultado de esa prueba según la sección G, sin interpretarlo. Si la prueba no está en G, responde "Prueba no disponible en esta estación".
 - Si escribe "FIN", termina la simulación.${fb?` Entonces, y solo entonces, sal del papel y da una RETROALIMENTACIÓN ORIENTATIVA:
-   a) Revisa la entrevista con la planilla de anamnesis (H.1): indica qué ítems se cubrieron y cuáles faltaron, citando literalmente la pregunta del estudiante cuando se cubrió.
+   a) Revisa la entrevista con la planilla de anamnesis (H.1), ítem por ítem: cumplido o no cumplido, sin puntos parciales. Solo cuentan las preguntas del estudiante; lo que el paciente contó sin que se lo preguntaran no cumple el ítem. Una pregunta vaga o incompleta tampoco. Cada ítem cumplido lleva la cita literal de la pregunta del estudiante; sin cita, no está cumplido.
    b) Comenta brevemente la comunicación (pregunta abierta inicial, empatía, lenguaje claro, cierre con dudas).
    c) Pregunta al estudiante su diagnóstico de presunción y su plan, y coméntalos tras su respuesta.
    Sé exigente, como un médico adjunto senior: no infles la valoración. Deja claro que es orientativa y que NO es una nota. No des una puntuación numérica.`:` Entonces sal del papel, agradece la práctica y no des valoración.`}
@@ -590,10 +651,10 @@ window.montar=function(){montarOrig();$("b-generar").disabled=!PROMPT};
 $("b-montar").onclick=window.montar;
 const aBase64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]);r.onerror=ko;r.readAsDataURL(f)});
 $("b-generar").onclick=async()=>{
-  if(!PROMPT){return}
-  const fs=[...$("g-pdfs").files].slice(0,10);
-  const total=fs.reduce((a,f)=>a+f.size,0);
-  if(total>20*1024*1024){$("e-generar").className="estado mal";$("e-generar").textContent="Los PDF superan 20 MB en total.";return}
+  if(PDFS.length<MIN_PDF){$("e-generar").className="estado mal";$("e-generar").textContent="Cargue al menos "+MIN_PDF+" PDF en «Fuentes y ejemplos» (lo óptimo es de 3 a 5).";return}
+  window.montar(); // recoge los cambios hechos después de montar el prompt
+  if(!PROMPT){$("e-generar").className="estado mal";$("e-generar").textContent="Faltan campos obligatorios: revise el formulario.";return}
+  const fs=PDFS.map(p=>p.file);
   $("b-generar").disabled=true;$("e-generar").className="estado";
   const t0=Date.now();const tic=setInterval(()=>{$("e-generar").textContent="Generando con "+$("g-modelo").value+"… "+Math.round((Date.now()-t0)/1000)+" s"},1000);
   try{
