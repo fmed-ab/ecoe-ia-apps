@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="../config.js"></script>
-<title>ECOE · Generador de casos y práctica con paciente simulado</title>
+<title>ECOE-IA v1-3 · Profesorado</title>
 <style>
 :root{--azul:#1f4e79;--azul2:#2e75b6;--fondo:#f5f7fa;--borde:#d6dde6;--texto:#1d2733;--suave:#5b6878;--ok:#2e7d32;--aviso:#b26a00;--rojo:#b3261e}
 *{box-sizing:border-box}
@@ -55,8 +55,8 @@ footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
 </head>
 <body>
 <header>
-  <h1>ECOE-IA · App del profesorado</h1>
-  <p>Facultad de Medicina de Albacete (UCLM) · Versión 3.1 (apps v1.2.1) · Basado en el Prompt maestro v3.1 para la generación de casos clínicos ECOE (ajustado a la solicitud al CEIS del proyecto ECOE-IA)</p>
+  <h1>ECOE-IA v1-3 · Profesorado</h1>
+  <p>Facultad de Medicina de Albacete (UCLM)</p>
   <div id="login-bar" style="margin-top:8px;font-size:.9rem"></div>
 </header>
 <div class="card" id="login" style="max-width:520px;margin:24px auto;display:none">
@@ -71,6 +71,7 @@ footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
   <button data-t="t-val">2. Validar caso</button>
   <button data-t="t-pra">3. Práctica del alumnado</button>
   <button data-t="t-conv">4. Conversaciones del alumnado</button>
+  <button data-t="t-casos">5. Casos generados</button>
   <button data-t="t-ref">Material de consulta</button>
 </nav>
 <main>
@@ -209,7 +210,9 @@ footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
       <div><label>IA de la práctica</label><select id="pub-prov"></select><div class="ayuda">Se usa para el modo escrito, el hablado y la retroalimentación.</div></div>
       <div><label>Modelo de texto (escrito y retroalimentación)</label><select id="pub-mtexto"></select></div>
       <div><label>Modelo de voz</label><select id="pub-mvoz"></select></div>
-      <div><label>Voz del paciente</label><select id="pub-voz-nombre"></select></div>
+      <div><label for="pub-sexo">Sexo del paciente</label><select id="pub-sexo"><option value="">— elija —</option><option value="mujer">Mujer</option><option value="hombre">Hombre</option></select><div class="ayuda" id="pub-detectado"></div></div>
+      <div><label for="pub-edad">Edad del paciente</label><input type="number" id="pub-edad" min="1" max="120"></div>
+      <div><label>Voz del paciente</label><select id="pub-voz-nombre"></select><div class="ayuda" id="pub-voz-ayuda"></div></div>
       <div><label>Minutos máximos por conversación hablada</label><input type="number" id="pub-min" value="12" min="3" max="30"></div>
       <div><label>Conversaciones habladas por código y día</label><input type="number" id="pub-ses" value="3" min="1" max="20"></div>
       <div><label>Mensajes escritos por código y día</label><input type="number" id="pub-turnos" value="80" min="10" max="400"></div>
@@ -253,6 +256,23 @@ footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
 </section>
 
 <!-- ========== REFERENCIA ========== -->
+<section class="tab" id="t-casos">
+  <div class="card">
+    <h2>Casos generados</h2>
+    <p class="ayuda">Cada caso que genera la IA se guarda aquí automáticamente. Lo ve todo el que tenga la contraseña del profesorado. Los casos no caducan: se quedan hasta que alguien los borre.</p>
+    <div class="btns"><button class="b" id="b-casos-cargar">Actualizar</button><button class="b sec" id="b-caso-nuevo">Añadir un caso propio</button></div>
+    <div class="estado" id="e-casos" role="status"></div>
+    <div id="lista-casos" class="ayuda">—</div>
+  </div>
+  <div class="card" id="k-ver" style="display:none">
+    <h2 id="k-cab">Caso</h2>
+    <label for="k-titulo">Título</label><input type="text" id="k-titulo" maxlength="160">
+    <label for="k-texto" style="margin-top:10px">Texto del caso</label><textarea id="k-texto" style="min-height:420px"></textarea>
+    <div class="btns"><button class="b" id="b-k-guardar">Guardar</button><button class="b sec" id="b-k-md">Descargar .md</button><button class="b sec" id="b-k-copiar">Copiar caso</button><button class="b sec" id="b-k-practica">Llevar a «Práctica del alumnado»</button><button class="b sec" id="b-k-cerrar">Cerrar</button></div>
+    <div class="estado" id="e-k" role="status"></div>
+  </div>
+</section>
+
 <section class="tab" id="t-ref">
   <div class="card">
     <h2>Cómo funciona</h2>
@@ -635,9 +655,37 @@ $("l-entrar").onclick=async()=>{
 $("l-clave").addEventListener("keydown",e=>{if(e.key==="Enter")$("l-entrar").click()});
 function provs(id){const s=$(id);s.innerHTML="";Object.entries(MODELOS.proveedores).forEach(([k,v])=>{const o=document.createElement("option");o.value=k;o.textContent=v.nombre;s.appendChild(o)})}
 function rellenarGen(){const c=MODELOS.proveedores[$("g-prov").value];if(c)sel("g-modelo",c.texto)}
-// Modelo de voz que Google recomienda para conversaciones; se marca por defecto si el servidor lo permite.
-const VOZ_PREFERIDA="gemini-3.8-live";
-function rellenarPub(){const c=MODELOS.proveedores[$("pub-prov").value];if(c){sel("pub-mtexto",c.texto);sel("pub-mvoz",c.voz);if(c.voz.includes(VOZ_PREFERIDA))$("pub-mvoz").value=VOZ_PREFERIDA;sel("pub-voz-nombre",c.voces)}}
+// Sexo y edad aparente de cada voz. Gemini: sexo según la documentación de Google. OpenAI no lo publica: es el percibido.
+const FICHA_VOCES={Kore:["mujer","adulta"],Aoede:["mujer","adulta"],Leda:["mujer","joven"],Zephyr:["mujer","joven"],Gacrux:["mujer","mayor"],
+  Charon:["hombre","adulta"],Orus:["hombre","adulta"],Puck:["hombre","joven"],Fenrir:["hombre","joven"],Algenib:["hombre","mayor"],
+  marin:["mujer","adulta"],sage:["mujer","adulta"],coral:["mujer","joven"],cedar:["hombre","adulta"],ash:["hombre","adulta"],verse:["hombre","joven"]};
+const franja=e=>!e?"adulta":e<35?"joven":e<65?"adulta":"mayor";
+function rellenarVoces(){
+  const c=MODELOS&&MODELOS.proveedores[$("pub-prov").value],s=$("pub-voz-nombre"),sexo=$("pub-sexo").value,edad=+$("pub-edad").value;
+  if(!c)return;
+  const orden={joven:["joven","adulta","mayor"],adulta:["adulta","joven","mayor"],mayor:["mayor","adulta","joven"]}[franja(edad)];
+  const l=sexo?c.voces.filter(v=>FICHA_VOCES[v]&&FICHA_VOCES[v][0]===sexo).sort((a,b)=>orden.indexOf(FICHA_VOCES[a][1])-orden.indexOf(FICHA_VOCES[b][1])):[];
+  s.innerHTML="";l.forEach((v,i)=>{const o=document.createElement("option");o.value=v;o.textContent=v+" · voz "+FICHA_VOCES[v][1]+(i?"":" (recomendada)");s.appendChild(o)});
+  s.disabled=!l.length;
+  $("pub-voz-ayuda").textContent=!sexo?"Indique primero el sexo del paciente.":edad&&edad<16?"Las voces son de adulto: no habrá una voz infantil realista.":"Solo se muestran voces de "+sexo+".";
+}
+// Busca el sexo y la edad del paciente en el caso: primero en el guion (sección E) y después en el resto.
+function detectarPaciente(txt){
+  const e=extraerSecciones(txt).E||"";let sexo="",edad=0;
+  const esMujer=x=>/^(mujer|señora|chica|niña|anciana)$/i.test(x);
+  for(const t of [e,txt]){
+    const m=/(?<!\bmi\s)(?<![\p{L}])(mujer|hombre|varón|señora|señor|chica|chico|niña|niño|anciana|anciano)(?:\s+[\p{L}]+){0,3}?\s+de\s+(\d{1,3})\s+años/iu.exec(t);
+    if(m){sexo=esMujer(m[1])?"mujer":"hombre";edad=+m[2];break}
+  }
+  if(!sexo){const m=/(?<![\p{L}])(?:(Sra\.|Dña\.|Doña)|(Sr\.|Don))\s/u.exec(txt);if(m)sexo=m[1]?"mujer":"hombre"}
+  if(!edad){const m=/\bTengo (\d{1,3}) años/i.exec(e);if(m)edad=+m[1]}
+  return {sexo,edad};
+}
+function ponerPaciente(d,origen){
+  $("pub-sexo").value=d.sexo||"";$("pub-edad").value=d.edad||"";rellenarVoces();
+  $("pub-detectado").textContent=d.sexo?origen+": "+d.sexo+(d.edad?", "+d.edad+" años":"")+". Compruébelo.":"No se ha detectado en el caso: indíquelo usted.";
+}
+function rellenarPub(){const c=MODELOS.proveedores[$("pub-prov").value];if(c){sel("pub-mtexto",c.texto);sel("pub-mvoz",c.voz);rellenarVoces()}}
 async function cargarModelos(){
   try{MODELOS=await api("/api/prof/modelos");
     if(!Object.keys(MODELOS.proveedores).length)throw new Error("el servidor no tiene ninguna clave de IA configurada");
@@ -661,35 +709,62 @@ $("b-generar").onclick=async()=>{
   const t0=Date.now();const tic=setInterval(()=>{$("e-generar").textContent="Generando con "+$("g-modelo").value+"… "+Math.round((Date.now()-t0)/1000)+" s"},1000);
   try{
     const archivos=[];for(const f of fs)archivos.push({nombre:f.name,base64:await aBase64(f)});
-    const d=await api("/api/prof/generar",{method:"POST",body:JSON.stringify({prompt:PROMPT,proveedor:$("g-prov").value,modelo:$("g-modelo").value,busqueda:$("busqueda").checked,archivos})});
+    const d=await api("/api/prof/generar",{method:"POST",body:JSON.stringify({prompt:PROMPT,proveedor:$("g-prov").value,modelo:$("g-modelo").value,busqueda:$("busqueda").checked,archivos,caso:{titulo:$("v-TEMA_CLINICO").value,codigo:$("v-CODIGO_CASO").value,curso:$("v-CURSO").value}})});
+    CASO_GEN=d.caso_id||null;
     $("g-resultado").value=d.texto;$("g-resultado").style.display="";
     ["b-gen-copiar","b-gen-md","b-gen-practica"].forEach(id=>$(id).disabled=false);
-    $("e-generar").className="estado ok";$("e-generar").textContent="Caso generado con "+d.modelo+" en "+Math.round((Date.now()-t0)/1000)+" s"+(d.uso?" ("+(d.uso.total_tokens||"?")+" tokens)":"")+". Revíselo antes de usarlo.";
+    $("e-generar").className="estado ok";$("e-generar").textContent="Caso generado con "+d.modelo+" en "+Math.round((Date.now()-t0)/1000)+" s"+(d.uso?" ("+(d.uso.total_tokens||"?")+" tokens)":"")+". "+(CASO_GEN?"Guardado en «Casos generados». Si lo corrige aquí, los cambios también se guardan.":"No se ha podido guardar en el servidor: descárguelo con «Descargar .md».")+" Revíselo antes de usarlo.";
   }catch(e){$("e-generar").className="estado mal";$("e-generar").textContent=e.message}
   finally{clearInterval(tic);$("b-generar").disabled=false}
 };
+let CASO_GEN=null; // caso guardado que se está mostrando en la pestaña 1
+$("g-resultado").addEventListener("change",async()=>{
+  if(!CASO_GEN||!$("g-resultado").value.trim())return;
+  try{await api("/api/prof/casos/"+CASO_GEN,{method:"POST",body:JSON.stringify({texto:$("g-resultado").value})});$("e-generar").className="estado ok";$("e-generar").textContent="Cambios guardados en «Casos generados»."}
+  catch(e){$("e-generar").className="estado mal";$("e-generar").textContent="No se han guardado los cambios: "+e.message}
+});
 $("b-gen-copiar").onclick=()=>copiar($("g-resultado").value,$("e-generar"));
 $("b-gen-md").onclick=()=>descargar(nombreBase()+"_caso.md",$("g-resultado").value,"text/markdown");
-$("b-gen-practica").onclick=()=>{$("p-caso").value=$("g-resultado").value;$("p-caso").dispatchEvent(new Event("input"));document.querySelector('[data-t="t-pra"]').click()};
+function llevarAPractica(texto){$("p-caso").value=texto;$("p-caso").dispatchEvent(new Event("input"));document.querySelector('[data-t="t-pra"]').click()}
+$("b-gen-practica").onclick=()=>llevarAPractica($("g-resultado").value);
 // --- publicar ---
 $("t-pra").appendChild($("tpl-publicar").content.cloneNode(true));
+$("p-caso").addEventListener("input",()=>{const t=$("p-caso").value;if(t.trim())ponerPaciente(detectarPaciente(t),"Leído en el caso");else{ponerPaciente({},"");$("pub-detectado").textContent=""}});
+$("pub-sexo").onchange=rellenarVoces;$("pub-edad").oninput=rellenarVoces;
 $("b-publicar").onclick=async()=>{
   const caso=$("p-caso").value.trim();
   const modos=[];if($("pub-texto").checked)modos.push("texto");if($("pub-voz").checked)modos.push("voz");
   if(!caso){$("e-publicar").className="estado mal";$("e-publicar").textContent="Pegue primero el caso validado (paso 1).";return}
+  if(modos.includes("voz")&&!$("pub-voz-nombre").value){$("e-publicar").className="estado mal";$("e-publicar").textContent="Indique el sexo del paciente para elegir una voz adecuada, o desmarque el modo hablado.";$("pub-sexo").focus();return}
   if(!modos.length){$("e-publicar").className="estado mal";$("e-publicar").textContent="Elija al menos un modo.";return}
   try{
     const d=await api("/api/prof/practicas",{method:"POST",body:JSON.stringify({caso,titulo:$("p-titulo").value.trim()||"Práctica ECOE",curso:$("p-curso").value,modos,retro:$("p-feedback").checked,
-      proveedor:$("pub-prov").value,guardar:$("pub-guardar").checked,modelo_texto:$("pub-mtexto").value,modelo_voz:$("pub-mvoz").value,voz:$("pub-voz-nombre").value,min_sesion:+$("pub-min").value,sesiones_dia:+$("pub-ses").value,turnos_dia:+$("pub-turnos").value,num_codigos:+$("pub-n").value,caduca_dias:+$("pub-cad").value})});
+      proveedor:$("pub-prov").value,guardar:$("pub-guardar").checked,modelo_texto:$("pub-mtexto").value,modelo_voz:$("pub-mvoz").value,voz:$("pub-voz-nombre").value,sexo:$("pub-sexo").value,edad:+$("pub-edad").value||null,min_sesion:+$("pub-min").value,sesiones_dia:+$("pub-ses").value,turnos_dia:+$("pub-turnos").value,num_codigos:+$("pub-n").value,caduca_dias:+$("pub-cad").value})});
     const url=new URL("../alumno/",location.href).href;
     $("pub-codigos").textContent="App del alumnado: "+url+"\nCódigos ("+d.codigos.length+"):\n"+d.codigos.join("\n");$("pub-codigos").style.display="";
     $("e-publicar").className="estado ok";$("e-publicar").textContent="Práctica publicada. Reparta los códigos al alumnado.";listar();
   }catch(e){$("e-publicar").className="estado mal";$("e-publicar").textContent=e.message}
 };
+// Carga una práctica ya publicada en los pasos 1 a 4. Al publicar se crea otra con códigos nuevos; la anterior no cambia.
+async function republicar(id){
+  const poner=(campo,v)=>{const e=$(campo);if(v!=null&&[...e.options].some(o=>(o.value||o.textContent)===v))e.value=v};
+  try{
+    const p=await api("/api/prof/practicas/"+id);
+    $("p-caso").value=p.caso;$("p-caso").dispatchEvent(new Event("input"));
+    $("p-titulo").value=p.titulo;poner("p-curso",p.curso);$("p-feedback").checked=p.retro;
+    poner("pub-prov",p.proveedor);rellenarPub();poner("pub-mtexto",p.modelo_texto);poner("pub-mvoz",p.modelo_voz);if(p.sexo)ponerPaciente(p,"Guardado en la práctica");poner("pub-voz-nombre",p.voz);
+    $("pub-texto").checked=p.modos.includes("texto");$("pub-voz").checked=p.modos.includes("voz");$("pub-guardar").checked=p.guardar!==false;
+    $("pub-min").value=p.min_sesion;$("pub-ses").value=p.sesiones_dia;$("pub-turnos").value=p.turnos_dia;$("pub-n").value=p.num_codigos;$("pub-cad").value=p.caduca_dias||365;
+    $("pub-codigos").style.display="none";
+    $("e-publicar").className="estado ok";$("e-publicar").textContent="Datos cargados de «"+p.titulo+"». Cambie lo que quiera y pulse «Publicar práctica». Tendrá códigos nuevos; la práctica anterior sigue activa.";
+    $("b-publicar").closest(".card").scrollIntoView({behavior:"smooth"});
+  }catch(e){$("e-publicar").className="estado mal";$("e-publicar").textContent=e.message;$("e-publicar").scrollIntoView({block:"center"})}
+}
 async function listar(){
   try{
     const d=await api("/api/prof/practicas");
-    $("lista-practicas").innerHTML=d.practicas.length?"<table><tr><th>Título</th><th>Curso</th><th>Modos</th><th>IA y modelos</th><th>Conversaciones</th><th>Caduca</th><th>Códigos</th><th></th></tr>"+d.practicas.map(p=>"<tr><td>"+esc(p.titulo)+"</td><td>"+esc(p.curso||"")+"</td><td>"+p.modos.join(", ")+"</td><td><b>"+esc(p.proveedor==="gemini"?"Gemini":"OpenAI")+"</b><br>"+esc(p.modelo_texto)+"<br>"+esc(p.modelo_voz)+"</td><td>"+(p.guardar?p.n_conv+" guardadas":"no se guardan")+"</td><td>"+(p.caduca?new Date(p.caduca).toLocaleDateString("es"):"—")+"</td><td><details><summary>"+p.codigos.length+"</summary>"+p.codigos.join(" ")+"</details></td><td><button class='b sec' data-borrar='"+p.id+"'>Borrar</button></td></tr>").join("")+"</table>":"No hay prácticas publicadas.";
+    $("lista-practicas").innerHTML=d.practicas.length?"<table><tr><th>Título</th><th>Curso</th><th>Modos</th><th>IA y modelos</th><th>Conversaciones</th><th>Caduca</th><th>Códigos</th><th></th></tr>"+d.practicas.map(p=>"<tr><td>"+esc(p.titulo)+"</td><td>"+esc(p.curso||"")+"</td><td>"+p.modos.join(", ")+"</td><td><b>"+esc(p.proveedor==="gemini"?"Gemini":"OpenAI")+"</b><br>"+esc(p.modelo_texto)+"<br>"+esc(p.modelo_voz)+"</td><td>"+(p.guardar?p.n_conv+" guardadas":"no se guardan")+"</td><td>"+(p.caduca?new Date(p.caduca).toLocaleDateString("es"):"—")+"</td><td><details><summary>"+p.codigos.length+"</summary>"+p.codigos.join(" ")+"</details></td><td><button class='b sec' data-republicar='"+p.id+"'>Volver a publicar</button> <button class='b sec' data-borrar='"+p.id+"'>Borrar</button></td></tr>").join("")+"</table>":"No hay prácticas publicadas.";
+    $("lista-practicas").querySelectorAll("[data-republicar]").forEach(b=>b.onclick=()=>republicar(b.dataset.republicar));
     $("lista-practicas").querySelectorAll("[data-borrar]").forEach(b=>b.onclick=async()=>{if(!confirm("¿Borrar la práctica, desactivar sus códigos y borrar sus conversaciones guardadas?"))return;await api("/api/prof/practicas/"+b.dataset.borrar,{method:"DELETE"});listar()});
     PRACTICAS=d.practicas;const cs=$("c-practica"),v=cs.value;cs.innerHTML='<option value="">Todas</option>'+d.practicas.map(p=>"<option value='"+p.id+"'>"+esc(p.titulo+(p.curso?" · "+p.curso:""))+"</option>").join("");cs.value=v;
     const u=await api("/api/prof/uso");
@@ -739,6 +814,45 @@ $("b-conv-csv").onclick=async()=>{
   }catch(e){$("e-conv").className="estado mal";$("e-conv").textContent=e.message}
 };
 document.querySelector('[data-t="t-conv"]').addEventListener("click",()=>{listar().then(cargarConv)});
+// --- casos generados ---
+let CASO=null,CASO_ORIG=""; // CASO: null = cerrado; {id:null} = nuevo
+const estadoCaso=()=>$("k-titulo").value+"\n"+$("k-texto").value;
+const puedeDejarCaso=()=>!CASO||estadoCaso()===CASO_ORIG||confirm("Hay cambios sin guardar en el caso abierto. ¿Descartarlos?");
+function cerrarCaso(){CASO=null;$("k-ver").style.display="none"}
+function mostrarCaso(c){
+  CASO={id:c.id};$("k-titulo").value=c.titulo;$("k-texto").value=c.texto;CASO_ORIG=estadoCaso();
+  $("k-cab").textContent=c.id?"Caso guardado":"Caso nuevo";$("e-k").textContent="";
+  $("k-ver").style.display="";$("k-ver").scrollIntoView({behavior:"smooth"});
+}
+async function cargarCasos(){
+  $("e-casos").className="estado";$("e-casos").textContent="Cargando…";
+  try{
+    const l=(await api("/api/prof/casos")).casos;
+    $("lista-casos").innerHTML=l.length?"<table><tr><th>Fecha</th><th>Título</th><th>Código</th><th>Curso</th><th>Modelo</th><th></th></tr>"+l.map(c=>"<tr><td>"+fecha(c.creado)+(c.actualizado>c.creado?"<br><span class='pill'>corregido "+fecha(c.actualizado)+"</span>":"")+"</td><td>"+esc(c.titulo)+"</td><td>"+esc(c.codigo||"—")+"</td><td>"+esc(c.curso||"—")+"</td><td>"+esc(c.modelo||"—")+"</td><td><button class='b sec' data-abrir='"+c.id+"'>Abrir</button> <button class='b sec' data-bcaso='"+c.id+"'>Borrar</button></td></tr>").join("")+"</table>":"Todavía no hay casos guardados.";
+    $("lista-casos").querySelectorAll("[data-abrir]").forEach(b=>b.onclick=async()=>{if(!puedeDejarCaso())return;try{mostrarCaso(await api("/api/prof/casos/"+b.dataset.abrir))}catch(e){$("e-casos").className="estado mal";$("e-casos").textContent=e.message}});
+    $("lista-casos").querySelectorAll("[data-bcaso]").forEach(b=>b.onclick=async()=>{
+      if(!confirm("¿Borrar este caso? No se puede deshacer. Las prácticas ya publicadas con él siguen funcionando."))return;
+      try{await api("/api/prof/casos/"+b.dataset.bcaso,{method:"DELETE"});if(CASO&&CASO.id===b.dataset.bcaso)cerrarCaso();if(CASO_GEN===b.dataset.bcaso)CASO_GEN=null;cargarCasos()}
+      catch(e){$("e-casos").className="estado mal";$("e-casos").textContent=e.message}});
+    $("e-casos").textContent=l.length?l.length+(l.length===1?" caso.":" casos."):"";
+  }catch(e){$("e-casos").className="estado mal";$("e-casos").textContent=e.message==="Ruta no encontrada."?"El servidor de Cloudflare todavía tiene la versión anterior: hay que actualizarlo.":e.message}
+}
+$("b-casos-cargar").onclick=cargarCasos;
+$("b-caso-nuevo").onclick=()=>{if(puedeDejarCaso())mostrarCaso({id:null,titulo:"",texto:""})};
+$("b-k-guardar").onclick=async()=>{
+  if(!CASO)return;
+  try{
+    const r=await api("/api/prof/casos"+(CASO.id?"/"+CASO.id:""),{method:"POST",body:JSON.stringify({titulo:$("k-titulo").value,texto:$("k-texto").value})});
+    if(r.id){CASO.id=r.id;$("k-cab").textContent="Caso guardado"}
+    if(CASO.id===CASO_GEN)$("g-resultado").value=$("k-texto").value;
+    CASO_ORIG=estadoCaso();$("e-k").className="estado ok";$("e-k").textContent="Guardado.";cargarCasos();
+  }catch(e){$("e-k").className="estado mal";$("e-k").textContent=e.message}
+};
+$("b-k-md").onclick=()=>descargar(($("k-titulo").value||"caso").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\w]+/g,"_").slice(0,40)+"_caso.md",$("k-texto").value,"text/markdown");
+$("b-k-copiar").onclick=()=>copiar($("k-texto").value,$("e-k"));
+$("b-k-practica").onclick=()=>llevarAPractica($("k-texto").value);
+$("b-k-cerrar").onclick=()=>{if(puedeDejarCaso())cerrarCaso()};
+document.querySelector('[data-t="t-casos"]').addEventListener("click",cargarCasos);
 if(!API){$("login").style.display="";$("l-estado").className="estado mal";$("l-estado").textContent="Falta configurar la dirección del servidor en config.js.";}
 pintarLogin();
 })();

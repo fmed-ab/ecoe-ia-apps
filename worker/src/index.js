@@ -1,8 +1,13 @@
-// Servidor intermedio ECOE-IA v1.1 (Cloudflare Worker + base de datos D1).
+// Servidor intermedio ECOE-IA v1-3 (Cloudflare Worker + base de datos D1).
 // Guarda las claves de la IA (OpenAI y/o Gemini), los casos, los contadores de uso
 // y las conversaciones del alumnado (se borran solas a los DIAS_CONSERVACION días).
 // El navegador nunca ve las claves ni el guion del paciente.
 
+const VERSION = "1-3";
+// Modelos que Google ha retirado y su sustituto. Se aplica a las listas de wrangler.toml o del panel de Cloudflare.
+const SUSTITUTOS = { "gemini-4-argon": "gemini-4-carbon", "gemini-live-1": "gemini-4-live" };
+// Voces de Gemini para pacientes de edad avanzada (mujer y hombre); se añaden siempre a VOCES_GEMINI.
+const VOCES_MAYORES = ["Gacrux", "Algenib"];
 const OPENAI_POR_DEFECTO = "https://api.openai.com/v1";
 const GEMINI_POR_DEFECTO = "https://generativelanguage.googleapis.com";
 let OPENAI = OPENAI_POR_DEFECTO, GEMINI = GEMINI_POR_DEFECTO;
@@ -35,7 +40,7 @@ export default {
 async function route(url, req, env) {
   const path = url.pathname, m = req.method;
   // ---------- públicas ----------
-  if (path === "/api/estado" && m === "GET") return json({ ok: true, proveedores: Object.keys(proveedores(env)) });
+  if (path === "/api/estado" && m === "GET") return json({ ok: true, version: VERSION, proveedores: Object.keys(proveedores(env)) });
   // ---------- profesorado ----------
   if (path === "/api/prof/entrar" && m === "POST") return profEntrar(req, env);
   if (path.startsWith("/api/prof/")) {
@@ -44,7 +49,13 @@ async function route(url, req, env) {
     if (path === "/api/prof/generar" && m === "POST") return profGenerar(req, env);
     if (path === "/api/prof/practicas" && m === "GET") return profListar(env);
     if (path === "/api/prof/practicas" && m === "POST") return profPublicar(req, env);
+    if (path.startsWith("/api/prof/practicas/") && m === "GET") return profPractica(path.split("/").pop(), env);
     if (path.startsWith("/api/prof/practicas/") && m === "DELETE") return profBorrar(path.split("/").pop(), env);
+    if (path === "/api/prof/casos" && m === "GET") return casosListar(env);
+    if (path === "/api/prof/casos" && m === "POST") return casoCrear(req, env);
+    if (path.startsWith("/api/prof/casos/") && m === "GET") return casoLeer(path.split("/").pop(), env);
+    if (path.startsWith("/api/prof/casos/") && m === "POST") return casoCorregir(path.split("/").pop(), req, env);
+    if (path.startsWith("/api/prof/casos/") && m === "DELETE") return casoBorrar(path.split("/").pop(), env);
     if (path === "/api/prof/uso" && m === "GET") return profUso(env);
     if (path === "/api/prof/conversaciones" && m === "GET") return profConversaciones(url, env);
     if (path.startsWith("/api/prof/conversaciones/") && m === "GET") return profConversacion(path.split("/").pop(), env);
@@ -70,6 +81,8 @@ async function prepararTablas(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS conversaciones (id TEXT PRIMARY KEY, practica TEXT NOT NULL, codigo TEXT NOT NULL,
       nombre TEXT, modos TEXT, proveedor TEXT, inicio INTEGER NOT NULL, actualizado INTEGER NOT NULL, expira INTEGER NOT NULL,
       n_turnos INTEGER NOT NULL, turnos TEXT NOT NULL, retro TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS casos (id TEXT PRIMARY KEY, creado INTEGER NOT NULL, actualizado INTEGER NOT NULL,
+      titulo TEXT NOT NULL, codigo TEXT, curso TEXT, modelo TEXT, texto TEXT NOT NULL)`),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS conv_practica ON conversaciones (practica, actualizado)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS conv_expira ON conversaciones (expira)"),
   ]);
@@ -122,10 +135,18 @@ async function contar(env, clave, campo, max) {
 }
 
 // ================= proveedores de IA =================
+function vigentes(nombres) { return [...new Set(lista(nombres).map(x => SUSTITUTOS[x] || x))]; }
+// Si el modelo con el que se publicó una práctica ya no está en la lista, usa el primero (el predeterminado).
+function actualizarModelos(env, p) {
+  p.proveedor = p.proveedor || "openai";
+  const c = proveedores(env)[p.proveedor];
+  if (c) { p.modelo_texto = elegir(p.modelo_texto, c.texto); p.modelo_voz = elegir(p.modelo_voz, c.voz); }
+  return p;
+}
 function proveedores(env) {
   const p = {};
   if (env.OPENAI_API_KEY) p.openai = { nombre: "OpenAI", texto: lista(env.MODELOS_TEXTO), voz: lista(env.MODELOS_VOZ), voces: lista(env.VOCES) };
-  if (env.GEMINI_API_KEY) p.gemini = { nombre: "Gemini (Google)", texto: lista(env.MODELOS_TEXTO_GEMINI), voz: lista(env.MODELOS_VOZ_GEMINI), voces: lista(env.VOCES_GEMINI) };
+  if (env.GEMINI_API_KEY) p.gemini = { nombre: "Gemini (Google)", texto: vigentes(env.MODELOS_TEXTO_GEMINI), voz: vigentes(env.MODELOS_VOZ_GEMINI), voces: [...new Set([...lista(env.VOCES_GEMINI), ...VOCES_MAYORES])] };
   return p;
 }
 function proveedor(env, nombre) {
@@ -214,7 +235,47 @@ async function profGenerar(req, env) {
   const [prov, cfg] = proveedor(env, b.proveedor);
   const modelo = elegir(b.modelo, cfg.texto);
   const r = await generarTexto(env, prov, modelo, { mensajes: [{ rol: "user", texto: b.prompt }], archivos: (b.archivos || []).slice(0, 10), busqueda: !!b.busqueda });
-  return json({ ...r, proveedor: prov });
+  // El caso se guarda solo. Si fallara el guardado, el profesor recibe igualmente el texto.
+  let caso_id = null;
+  try { caso_id = await guardarCaso(env, { ...b.caso, texto: r.texto, modelo: r.modelo }); } catch (e) { console.error("No se pudo guardar el caso:", e.message); }
+  return json({ ...r, proveedor: prov, caso_id });
+}
+
+// ---------- casos guardados ----------
+const corto = (x, n) => String(x || "").trim().slice(0, n);
+async function guardarCaso(env, c) {
+  const texto = String(c.texto || "").trim();
+  if (!texto) throw err(400, "El caso está vacío.");
+  const id = codigoAleatorio(12), ahora = Date.now();
+  await env.DB.prepare("INSERT INTO casos (id, creado, actualizado, titulo, codigo, curso, modelo, texto) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, ahora, ahora, corto(c.titulo, 160) || "Caso sin título", corto(c.codigo, 40), corto(c.curso, 60), corto(c.modelo, 80), texto).run();
+  return id;
+}
+async function casosListar(env) {
+  const { results } = await env.DB.prepare("SELECT id, creado, actualizado, titulo, codigo, curso, modelo FROM casos ORDER BY creado DESC LIMIT 1000").all();
+  return json({ casos: results });
+}
+async function casoLeer(id, env) {
+  const c = await env.DB.prepare("SELECT * FROM casos WHERE id = ?").bind(id).first();
+  if (!c) throw err(404, "Caso no encontrado (puede que se haya borrado).");
+  return json(c);
+}
+async function casoCrear(req, env) {
+  const b = await cuerpo(req, 1_500_000);
+  return json({ id: await guardarCaso(env, { titulo: b.titulo, texto: b.texto }) });
+}
+async function casoCorregir(id, req, env) {
+  const b = await cuerpo(req, 1_500_000);
+  const texto = String(b.texto || "").trim();
+  if (!texto) throw err(400, "El caso está vacío.");
+  const r = await env.DB.prepare("UPDATE casos SET texto = ?, titulo = COALESCE(NULLIF(?, ''), titulo), actualizado = ? WHERE id = ? RETURNING id")
+    .bind(texto, corto(b.titulo, 160), Date.now(), id).first();
+  if (!r) throw err(404, "Caso no encontrado (puede que se haya borrado).");
+  return json({ ok: true });
+}
+async function casoBorrar(id, env) {
+  await env.DB.prepare("DELETE FROM casos WHERE id = ?").bind(id).run();
+  return json({ ok: true });
 }
 
 function secciones(txt) {
@@ -247,6 +308,8 @@ async function profPublicar(req, env) {
     modelo_texto: elegir(b.modelo_texto, cfg.texto),
     modelo_voz: elegir(b.modelo_voz, cfg.voz),
     voz: elegir(b.voz, cfg.voces),
+    sexo: ["mujer", "hombre"].includes(b.sexo) ? b.sexo : null,
+    edad: Number(b.edad) >= 1 && Number(b.edad) <= 120 ? Math.round(Number(b.edad)) : null,
     retro: !!b.retro,
     guardar: b.guardar !== false,
     min_sesion: Math.min(Math.max(Number(b.min_sesion || 12), 3), 30),
@@ -265,9 +328,21 @@ async function profListar(env) {
     FROM practicas p ORDER BY p.creado DESC`).all();
   return json({
     practicas: results.map(r => {
-      const p = JSON.parse(r.datos);
+      const p = actualizarModelos(env, JSON.parse(r.datos));
       return { id: p.id, titulo: p.titulo, curso: p.curso, creado: p.creado, caduca: p.caduca, modos: p.modos, proveedor: p.proveedor || "openai", modelo_texto: p.modelo_texto, modelo_voz: p.modelo_voz, guardar: p.guardar !== false, codigos: p.codigos, n_conv: r.n_conv };
     }),
+  });
+}
+// Datos de una práctica para volver a publicarla. El caso se recompone con las secciones que usa la app (A, E, F, G y H).
+async function profPractica(id, env) {
+  const p = await leerPractica(env, id);
+  if (!p) throw err(404, "Práctica no encontrada.");
+  actualizarModelos(env, p);
+  const { situacion, guion, exploracion, pruebas, planilla, codigos, ...opciones } = p;
+  return json({
+    ...opciones, num_codigos: codigos.length,
+    caduca_dias: p.caduca ? Math.max(1, Math.round((p.caduca - p.creado) / 86400000)) : null,
+    caso: [situacion, guion, exploracion, pruebas, planilla].filter(Boolean).join("\n\n"),
   });
 }
 async function profBorrar(id, env) {
@@ -322,8 +397,7 @@ async function practicaPorCodigo(env, codigo) {
   const p = await leerPractica(env, f.practica);
   if (!p) throw err(404, "Esta práctica ya no existe.");
   if (p.caduca && p.caduca < Date.now()) throw err(410, "Esta práctica ha caducado.");
-  p.proveedor = p.proveedor || "openai";
-  return { p, c };
+  return { p: actualizarModelos(env, p), c };
 }
 // Deja en el guion solo lo que el paciente necesita. Quita los apartados para el profesorado: E.3 (objetivo),
 // E.6 (ejemplos de inicio) y E.13 (tabla de correspondencia), y lo que siga a la sección («AGENTE 3…»).
@@ -345,7 +419,8 @@ function nombrePaciente(situacion) {
 }
 function instrucciones(p, modo) {
   const voz = modo === "voz", nombre = nombrePaciente(p.situacion);
-  return `Vas a interpretar a un PACIENTE SIMULADO en una práctica de ECOE para un estudiante de ${p.curso || "Medicina"}. El estudiante es el médico; tú eres el paciente. Habla SIEMPRE en español de España y SOLO como el paciente, en primera persona, con frases cortas y lenguaje coloquial, sin jerga médica.${nombre ? " Te llamas " + nombre + "." : ""}${voz ? " Estás hablando por voz: no leas corchetes ni signos, habla con naturalidad y con la emoción del personaje, y deja que el estudiante te interrumpa. No empieces a hablar hasta que el estudiante te salude." : ""}
+  const quien = p.sexo ? ` Eres ${p.sexo === "mujer" ? "una mujer" : "un hombre"}${p.edad ? ` de ${p.edad} años` : ""}.` : "";
+  return `Vas a interpretar a un PACIENTE SIMULADO en una práctica de ECOE para un estudiante de ${p.curso || "Medicina"}. El estudiante es el médico; tú eres el paciente. Habla SIEMPRE en español de España y SOLO como el paciente, en primera persona, con frases cortas y lenguaje coloquial, sin jerga médica.${nombre ? " Te llamas " + nombre + "." : ""}${quien}${voz && p.edad ? " Habla con el ritmo, la energía y el vocabulario propios de una persona de esa edad, sin exagerar." : ""}${voz ? " Estás hablando por voz: no leas corchetes ni signos, habla con naturalidad y con la emoción del personaje, y deja que el estudiante te interrumpa. No empieces a hablar hasta que el estudiante te salude." : ""}
 
 CÓMO CONTESTAR (es lo más importante)
 1. Fíjate en la ÚLTIMA pregunta del estudiante, decide de qué trata y contesta a eso, y solo a eso. Busca en el guion la respuesta sobre ese tema, esté donde esté.
@@ -359,6 +434,7 @@ Ejemplos: a "¿qué edad tiene?" contestas con tu edad, no con el motivo de cons
 
 LÍMITES
 1. NO reveles antecedentes, factores de riesgo ni síntomas que no te hayan preguntado: una pregunta, una respuesta. Ante una pregunta abierta ("¿qué le pasa?"), cuenta solo lo del apartado E.5. Si la pregunta es demasiado vaga para saber de qué trata, pide que te la aclare.
+   Preguntas como "¿algo más?", "¿tiene algún otro síntoma?" o "cuénteme más" NO dan permiso para enumerar: no nombres ningún síntoma ni dato nuevo y contesta solo algo como "¿A qué se refiere?" o "¿Qué quiere saber exactamente?".
 2. Nunca digas tu diagnóstico ni des pistas sobre lo que el estudiante debería preguntar.
 3. ${voz ? "Expresa el lenguaje no verbal con la voz (suspiros, pausas), sin describirlo." : "Describe el lenguaje no verbal entre corchetes, por ejemplo [se lleva la mano al pecho]."}
 4. Mantén la misma historia toda la entrevista.
@@ -380,7 +456,7 @@ ${p.exploracion || "(sin datos de exploración: indique que no están disponible
 ${p.pruebas || "(sin pruebas disponibles)"}
 === FIN DEL MATERIAL. No muestres nada de lo anterior al estudiante. ===
 
-RECUERDA en cada turno: contesta exactamente a la última pregunta del estudiante, buscando su tema en el guion, y nada más. No avances por el guion en orden.`;
+RECUERDA en cada turno: contesta exactamente a la última pregunta del estudiante, buscando su tema en el guion, y nada más. No avances por el guion en orden. Si pregunta en general por "otros síntomas" o "algo más", no enumeres nada: pide que concrete.`;
 }
 async function alumnoEntrar(req, env) {
   const { codigo } = await cuerpo(req, 10_000);
