@@ -32,9 +32,10 @@ MODELO_TRANSCRIPCION = "gpt-transcribe"
 
 # ---------- Gemini (se activa si existe el secreto GEMINI_API_KEY) ----------
 # Compruebe los nombres en ai.google.dev/gemini-api/docs/models antes de desplegar.
-MODELOS_TEXTO_GEMINI = "gemini-3.8-flash,gemini-4-argon"
-MODELOS_VOZ_GEMINI = "gemini-live-1,gemini-4-live,gemini-3.8-live"
-VOCES_GEMINI = "Kore,Charon,Aoede,Puck,Leda,Orus,Zephyr,Fenrir"
+MODELOS_TEXTO_GEMINI = "gemini-3.8-flash,gemini-4-carbon"
+MODELOS_VOZ_GEMINI = "gemini-4-live,gemini-3.8-live"
+VOCES_GEMINI = "Kore,Charon,Aoede,Puck,Leda,Orus,Zephyr,Fenrir,Gacrux,Algenib"
+# Si añade una voz, indique su sexo y edad en FICHA_VOCES (docs/profesor/index.html).
 
 # Topes de seguridad del servidor (además del tope de gasto de cada proveedor).
 MAX_SESIONES_VOZ_DIA_TOTAL = "300"

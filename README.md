@@ -1,6 +1,6 @@
-# ECOE-IA · Apps del profesorado y del alumnado
+# ECOE-IA v1-3
 
-Versión 1.2.1 · Facultad de Medicina de Albacete (UCLM)
+Apps del profesorado y del alumnado · Facultad de Medicina de Albacete (UCLM)
 
 Este repositorio contiene dos aplicaciones web para preparar y practicar estaciones ECOE de anamnesis con un **paciente simulado por IA**, que responde por escrito o **hablando**:
 
@@ -81,7 +81,8 @@ El resto de secciones (B, C, D, I, J, K) son material del profesorado y **no se 
 | IA de la práctica | OpenAI o Gemini, para el modo escrito, el hablado y los comentarios |
 | Modos permitidos | Escrito, hablado, o ambos |
 | Modelo de texto | Para el modo escrito y los comentarios |
-| Modelo de voz y voz del paciente | Para el modo hablado |
+| Modelo de voz | Para el modo hablado |
+| Sexo, edad y voz del paciente | Se leen del caso; compruébalos. Solo se ofrecen voces del sexo indicado. Son voces de adulto: no hay voces infantiles |
 | Minutos máximos por conversación hablada | De 3 a 30 (12 por defecto) |
 | Conversaciones habladas por código y día | De 1 a 20 (3 por defecto) |
 | Mensajes escritos por código y día | De 10 a 400 (80 por defecto) |
@@ -91,7 +92,7 @@ El resto de secciones (B, C, D, I, J, K) son material del profesorado y **no se 
 
 Al publicar, la app muestra los **códigos** y la dirección de la app del alumnado. **Reparte esos códigos al alumnado.** Para comparar OpenAI y Gemini con el mismo caso, publícalo dos veces, una con cada IA.
 
-Debajo hay la lista de **prácticas publicadas** (con IA, modelos, número de conversaciones guardadas, caducidad y códigos), un botón para **borrarlas** y una tabla con el **uso de los últimos 7 días**. Borrar una práctica desactiva sus códigos y borra sus conversaciones.
+Debajo hay la lista de **prácticas publicadas** (con IA, modelos, número de conversaciones guardadas, caducidad y códigos), un botón para **volver a publicarlas** (carga el caso y las opciones; se crea otra práctica con códigos nuevos), otro para **borrarlas** y una tabla con el **uso de los últimos 7 días**. Borrar una práctica desactiva sus códigos y borra sus conversaciones.
 
 ### 2.5 Pestaña 4 · Conversaciones del alumnado
 - Muestra las transcripciones de las prácticas que tienen activado el guardado: fecha, práctica, código, nombre (si el alumno lo escribió), modo, IA y número de intervenciones.
@@ -99,6 +100,11 @@ Debajo hay la lista de **prácticas publicadas** (con IA, modelos, número de co
 - Puedes **descargarla en .txt**, **exportar todas a CSV** (se abre en Excel; filtra por práctica con el selector) o **borrarla**.
 - Son **anónimas**: se identifican por el código de acceso y, si el alumno quiso, un nombre. **No se guarda el audio.**
 - Se **borran solas a los 90 días** de empezar la entrevista (`DIAS_CONSERVACION`).
+
+### 2.6 Pestaña 5 · Casos generados
+- Cada caso que genera la IA **se guarda solo** en el servidor. Lo ve todo el que tenga la contraseña del profesorado.
+- **Abrir** permite corregirlo, descargarlo, copiarlo o llevarlo a la pestaña 3. **Añadir un caso propio** sirve para guardar uno que ya tenías.
+- No caducan: se quedan hasta que alguien los borre. Borrar un caso no afecta a las prácticas ya publicadas con él.
 
 ---
 
@@ -190,7 +196,7 @@ Las tablas de la base de datos se crean solas. **No cambies** `binding = "DB"` e
 3. En `worker/wrangler.toml`, `ORIGENES` debe contener la dirección de GitHub Pages (`https://fmed-ab.github.io`).
 
 ### 6.5 Comprobar que funciona
-Abre `https://ecoe-ia.fmed-ecoe-ia.workers.dev/api/estado`. Debe salir `{"ok":true,"proveedores":["openai"]}` (o también `"gemini"`). Si `proveedores` sale vacío, falta la clave de la IA.
+Abre `https://ecoe-ia.fmed-ecoe-ia.workers.dev/api/estado`. Debe salir `{"ok":true,"version":"1-3","proveedores":["openai"]}` (o también `"gemini"`). Si `proveedores` sale vacío, falta la clave de la IA.
 
 ---
 
@@ -241,11 +247,20 @@ Las variables de `wrangler.toml` no son secretas. Las claves **nunca** se escrib
 
 ## 10. Cambios
 
+### Versión 1-3
+
+- Los casos generados se guardan solos y se pueden abrir, corregir, descargar y borrar (pestaña 5).
+- Botón «Volver a publicar» en cada práctica.
+- Modelos de Gemini: `gemini-4-carbon` sustituye a `gemini-4-argon`, y `gemini-4-live` a `gemini-live-1` (`SUSTITUTOS` en `worker/src/index.js`). Las prácticas publicadas con un modelo retirado usan el predeterminado.
+- Ante «¿algún otro síntoma?», el paciente pide que se concrete en vez de enumerar síntomas.
+- La app lee el sexo y la edad del paciente en el caso, solo ofrece voces de ese sexo y recomienda la más adecuada a la edad. El profesor lo confirma antes de publicar.
+- `/api/estado` indica la versión del servidor.
+
 ### Versión 1.2.1
 
 - El paciente simulado contesta a la última pregunta en lugar de recitar el guion en orden, y dice su nombre ficticio y su edad si se los preguntan. Vale también para las prácticas ya publicadas.
 - El paciente ya no recibe los apartados E.3, E.6 y E.13 del guion, que son para el profesorado.
-- Al publicar con Gemini, el modelo de voz marcado por defecto es `gemini-3.8-live`.
+- Al publicar con Gemini, el modelo de voz que quedaba marcado por defecto era `gemini-3.8-live`.
 
 ### Versión 1.2
 
@@ -284,6 +299,9 @@ ecoe-ia-apps/
 | `POST /api/prof/generar` | Profesorado | Generar un caso con la IA |
 | `GET/POST /api/prof/practicas` | Profesorado | Listar y publicar prácticas |
 | `DELETE /api/prof/practicas/{id}` | Profesorado | Borrar una práctica y sus conversaciones |
+| `GET /api/prof/practicas/{id}` | Profesorado | Datos de una práctica para volver a publicarla |
+| `GET/POST /api/prof/casos` | Profesorado | Listar casos o guardar uno |
+| `GET/POST/DELETE /api/prof/casos/{id}` | Profesorado | Abrir, corregir o borrar un caso |
 | `GET /api/prof/conversaciones` | Profesorado | Listar conversaciones (y `?completo=1` para el CSV) |
 | `GET/DELETE /api/prof/conversaciones/{id}` | Profesorado | Ver o borrar una conversación |
 | `GET /api/prof/uso` | Profesorado | Uso de los últimos 7 días |
