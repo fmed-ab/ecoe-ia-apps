@@ -1,6 +1,6 @@
 # ECOE-IA · Apps del profesorado y del alumnado
 
-Versión 1.2 · Facultad de Medicina de Albacete (UCLM)
+Versión 1.2.1 · Facultad de Medicina de Albacete (UCLM)
 
 Este repositorio contiene dos aplicaciones web para preparar y practicar estaciones ECOE de anamnesis con un **paciente simulado por IA**, que responde por escrito o **hablando**:
 
@@ -239,13 +239,23 @@ Las variables de `wrangler.toml` no son secretas. Las claves **nunca** se escrib
 
 ---
 
-## 10. Cambios de la versión 1.2
+## 10. Cambios
+
+### Versión 1.2.1
+
+- El paciente simulado contesta a la última pregunta en lugar de recitar el guion en orden, y dice su nombre ficticio y su edad si se los preguntan. Vale también para las prácticas ya publicadas.
+- El paciente ya no recibe los apartados E.3, E.6 y E.13 del guion, que son para el profesorado.
+- Al publicar con Gemini, el modelo de voz marcado por defecto es `gemini-3.8-live`.
+
+### Versión 1.2
 
 - Carga de PDF por apartados, acumulativa y con botón de quitar.
 - Voz: aviso para permitir el micrófono, tiempo máximo y botón de cancelar. El micrófono se pide antes de abrir la conversación, así que un permiso denegado ya no gasta una de las conversaciones del día.
 - Comentarios orientativos con un prompt propio (`PROMPT_RETRO` en `worker/src/index.js`, distinto del prompt de la tesis). El servidor comprueba que cada cita aparece de verdad en una pregunta del alumno; si no aparece, el ítem no cuenta como cumplido.
 
-Al actualizar desde la 1.1 hay que volver a ejecutar `npx wrangler deploy` en la carpeta `worker`.
+### Actualizar el servidor
+
+Hay que ejecutar `npx wrangler deploy` en la carpeta `worker` o, desde el navegador, entrar en Cloudflare → *Workers & Pages → ecoe-ia → Edit code*, pegar `worker/src/index.js` y pulsar *Deploy*.
 
 ---
 

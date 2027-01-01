@@ -56,7 +56,7 @@ footer{text-align:center;color:var(--suave);font-size:.8rem;padding:20px}
 <body>
 <header>
   <h1>ECOE-IA · App del profesorado</h1>
-  <p>Facultad de Medicina de Albacete (UCLM) · Versión 3.1 (apps v1.2) · Basado en el Prompt maestro v3.1 para la generación de casos clínicos ECOE (ajustado a la solicitud al CEIS del proyecto ECOE-IA)</p>
+  <p>Facultad de Medicina de Albacete (UCLM) · Versión 3.1 (apps v1.2.1) · Basado en el Prompt maestro v3.1 para la generación de casos clínicos ECOE (ajustado a la solicitud al CEIS del proyecto ECOE-IA)</p>
   <div id="login-bar" style="margin-top:8px;font-size:.9rem"></div>
 </header>
 <div class="card" id="login" style="max-width:520px;margin:24px auto;display:none">
@@ -635,7 +635,9 @@ $("l-entrar").onclick=async()=>{
 $("l-clave").addEventListener("keydown",e=>{if(e.key==="Enter")$("l-entrar").click()});
 function provs(id){const s=$(id);s.innerHTML="";Object.entries(MODELOS.proveedores).forEach(([k,v])=>{const o=document.createElement("option");o.value=k;o.textContent=v.nombre;s.appendChild(o)})}
 function rellenarGen(){const c=MODELOS.proveedores[$("g-prov").value];if(c)sel("g-modelo",c.texto)}
-function rellenarPub(){const c=MODELOS.proveedores[$("pub-prov").value];if(c){sel("pub-mtexto",c.texto);sel("pub-mvoz",c.voz);sel("pub-voz-nombre",c.voces)}}
+// Modelo de voz que Google recomienda para conversaciones; se marca por defecto si el servidor lo permite.
+const VOZ_PREFERIDA="gemini-3.8-live";
+function rellenarPub(){const c=MODELOS.proveedores[$("pub-prov").value];if(c){sel("pub-mtexto",c.texto);sel("pub-mvoz",c.voz);if(c.voz.includes(VOZ_PREFERIDA))$("pub-mvoz").value=VOZ_PREFERIDA;sel("pub-voz-nombre",c.voces)}}
 async function cargarModelos(){
   try{MODELOS=await api("/api/prof/modelos");
     if(!Object.keys(MODELOS.proveedores).length)throw new Error("el servidor no tiene ninguna clave de IA configurada");
